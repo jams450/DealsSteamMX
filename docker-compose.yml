@@ -36,17 +36,36 @@ services:
       - Jwt__Audience=${Jwt__Audience}
       - Jwt__ExpirationHours=${Jwt__ExpirationHours:-2}
       - Auth__RefreshDays=${Auth__RefreshDays:-90}
+      - Auth__MaxFailedAttempts=${Auth__MaxFailedAttempts:-5}
+      - Auth__LockMinutes=${Auth__LockMinutes:-15}
       - Cors__AllowedOrigins=${Cors__AllowedOrigins}
+      # BootstrapAdmin se lee en StartupAdminExtensions y no llegaba al contenedor: en .env no tenía efecto.
+      # Vacío = no se crea el administrador inicial, que es lo que ya pasaba.
+      - BootstrapAdmin__Email=${BootstrapAdmin__Email:-}
+      - BootstrapAdmin__Name=${BootstrapAdmin__Name:-}
+      - BootstrapAdmin__Password=${BootstrapAdmin__Password:-}
       - ITAD__ApiKey=${ITAD__ApiKey}
       - ITAD__BaseUrl=${ITAD__BaseUrl}
       - ITAD__Country=${ITAD__Country}
       - ITAD__RefreshAfterDays=${ITAD__RefreshAfterDays}
       - ITAD__TimeoutSeconds=${ITAD__TimeoutSeconds}
       - ITAD__OfficialShopIds=${ITAD__OfficialShopIds}
+      # Presupuesto local de ITAD (900/5 min con 10% de margen, leído por minuto). No es una cuota verificada.
+      - ITAD__RateLimit=${ITAD__RateLimit:-180}
+      - ITAD__RateLimitPerHour=${ITAD__RateLimitPerHour:-10800}
+      - ITAD__RateLimitBurst=${ITAD__RateLimitBurst:-25}
+      - ITAD__MinDelayMilliseconds=${ITAD__MinDelayMilliseconds:-200}
+      - ITAD__FreshnessHours=${ITAD__FreshnessHours:-24}
       - GgDeals__ApiKey=${GgDeals__ApiKey}
       - GgDeals__BaseUrl=${GgDeals__BaseUrl}
       - GgDeals__Region=${GgDeals__Region}
       - GgDeals__TimeoutSeconds=${GgDeals__TimeoutSeconds}
+      # El límite de gg.deals cuenta registros (ids de Steam), no peticiones: 100 por llamada como máximo.
+      - GgDeals__RateLimit=${GgDeals__RateLimit:-90}
+      - GgDeals__RateLimitPerHour=${GgDeals__RateLimitPerHour:-900}
+      - GgDeals__RateLimitBurst=${GgDeals__RateLimitBurst:-90}
+      - GgDeals__MinDelayMilliseconds=${GgDeals__MinDelayMilliseconds:-200}
+      - GgDeals__FreshnessHours=${GgDeals__FreshnessHours:-24}
       - FX__BanxicoToken=${FX__BanxicoToken}
       - FX__BaseUrl=${FX__BaseUrl}
       - FX__BaseCurrency=${FX__BaseCurrency}
@@ -57,12 +76,30 @@ services:
       - Epic__Locale=${Epic__Locale}
       - Epic__UserAgent=${Epic__UserAgent}
       - Epic__TimeoutSeconds=${Epic__TimeoutSeconds}
+      # El presupuesto más estricto del grupo: el endpoint está detrás de Cloudflare y también mira el TLS.
+      - Epic__RateLimit=${Epic__RateLimit:-30}
+      - Epic__RateLimitPerHour=${Epic__RateLimitPerHour:-600}
+      - Epic__MinDelayMilliseconds=${Epic__MinDelayMilliseconds:-1000}
+      - Epic__FreshnessHours=${Epic__FreshnessHours:-24}
       - Microsoft__BaseUrl=${Microsoft__BaseUrl}
       - Microsoft__Market=${Microsoft__Market}
       - Microsoft__Languages=${Microsoft__Languages}
       - Microsoft__Currency=${Microsoft__Currency}
       - Microsoft__UserAgent=${Microsoft__UserAgent}
       - Microsoft__TimeoutSeconds=${Microsoft__TimeoutSeconds}
+      - Microsoft__RateLimit=${Microsoft__RateLimit:-30}
+      - Microsoft__RateLimitPerHour=${Microsoft__RateLimitPerHour:-600}
+      - Microsoft__MinDelayMilliseconds=${Microsoft__MinDelayMilliseconds:-1000}
+      - Microsoft__FreshnessHours=${Microsoft__FreshnessHours:-24}
+      # Steam no pasaba ninguna variable a la API: usaba los valores por defecto del código sin que se notara.
+      - Steam__StoreBaseUrl=${Steam__StoreBaseUrl:-https://store.steampowered.com/api/}
+      - Steam__TimeoutSeconds=${Steam__TimeoutSeconds:-10}
+      - Steam__RateLimit=${Steam__RateLimit:-60}
+      - Steam__RateLimitPerHour=${Steam__RateLimitPerHour:-600}
+      - Steam__MinDelayMilliseconds=${Steam__MinDelayMilliseconds:-500}
+      - Steam__FreshnessHours=${Steam__FreshnessHours:-24}
+      - SteamGridDb__BaseUrl=${SteamGridDb__BaseUrl:-https://www.steamgriddb.com/api/v2/}
+      - SteamGridDb__TimeoutSeconds=${SteamGridDb__TimeoutSeconds:-10}
       - IGDB_CLIENT_ID=${IGDB_CLIENT_ID}
       - IGDB_CLIENT_SECRET=${IGDB_CLIENT_SECRET}
       - IGDB_TOKEN=${IGDB_TOKEN}
@@ -96,6 +133,20 @@ services:
       - Ntfy__BaseUrl=${Ntfy__BaseUrl:-https://ntfy.amitzi.xyz/}
       - Ntfy__Topic=${Ntfy__Topic:-Deals}
       - Ntfy__AuthToken=${Ntfy__AuthToken:-}
+      - Ntfy__PollSeconds=${Ntfy__PollSeconds:-900}
+      # Ventana de antigüedad del snapshot para alertar. Va de la mano con la frescura de precios (24 h).
+      - Ntfy__MaxSnapshotAgeHours=${Ntfy__MaxSnapshotAgeHours:-24}
+      - JobBudgets__RetentionDays=${JobBudgets__RetentionDays:-1}
+      - JobBudgets__PurgeBatchSize=${JobBudgets__PurgeBatchSize:-500}
+      - Wishlist__Enabled=${Wishlist__Enabled:-true}
+      - Wishlist__RunAtHour=${Wishlist__RunAtHour:-3}
+      - Wishlist__TimeZoneId=${Wishlist__TimeZoneId:-America/Mexico_City}
+      - Wishlist__ApiBaseUrl=${Wishlist__ApiBaseUrl:-https://api.steampowered.com/}
+      # Estos tres existían en el código y no llegaban al contenedor: configurarlos en .env no tenía efecto.
+      # Proxy__KnownProxies es obligatorio cuando TrustForwardedHeaders=true; la API se niega a arrancar sin él.
+      - Proxy__TrustForwardedHeaders=${Proxy__TrustForwardedHeaders:-false}
+      - Proxy__KnownProxies=${Proxy__KnownProxies:-}
+      - Database__CommandTimeoutSeconds=${Database__CommandTimeoutSeconds:-60}
     networks:
       - dealext-network
       - server-data
