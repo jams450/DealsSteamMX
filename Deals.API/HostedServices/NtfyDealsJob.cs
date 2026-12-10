@@ -13,7 +13,7 @@ namespace Deals.API.HostedServices;
 ///
 /// The cycle covers <b>two families</b> and runs them under one lock and one <c>job_runs</c> row: the offer alerts
 /// (the operator's favorites + wishlist, unchanged) and the red bundle reminders (every pending bundle inside the
-/// 72-hour window, no interest gate — spec S2). Both families are produced and dispatched by
+/// 24-hour window, no interest gate — spec S2). Both families are produced and dispatched by
 /// <c>NtfyDealsJobExecutor</c>; each has its own outbox table and its own counters.
 ///
 /// Concurrency follows <see cref="WishlistSyncJob"/>. A PostgreSQL advisory lock serializes cycles across

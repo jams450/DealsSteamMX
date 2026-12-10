@@ -21,4 +21,20 @@ public sealed class EpicOptions
     public string UserAgent { get; set; } = "DealsExt/1.0 (+https://amitzi.xyz)";
 
     public int TimeoutSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// Requests per minute. The strictest local budget of the group on purpose: this endpoint answers through
+    /// Cloudflare, which classifies clients by TLS fingerprint as well as by agent, so a burst costs more than a
+    /// delay. A local safety policy, not a verified external quota.
+    /// </summary>
+    public int RateLimit { get; set; } = 30;
+
+    /// <summary>Request ceiling over an hour.</summary>
+    public int RateLimitPerHour { get; set; } = 600;
+
+    /// <summary>Minimum delay between two admitted requests.</summary>
+    public int MinDelayMilliseconds { get; set; } = 1000;
+
+    /// <summary>Hours a price from this store still counts as fresh. Out-of-range values are refused at startup.</summary>
+    public int FreshnessHours { get; set; } = 24;
 }

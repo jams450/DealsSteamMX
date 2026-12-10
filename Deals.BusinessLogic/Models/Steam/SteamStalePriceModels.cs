@@ -23,7 +23,7 @@ public static class SteamStalePricePhases
 /// failed call would be counted as a completed one.
 ///
 /// <para>
-/// <see cref="DuePhases"/> is what the 72-hour gates asked for (including the identity-only ITAD read that must
+/// <see cref="DuePhases"/> is what the per-provider freshness gates asked for (including the identity-only ITAD read that must
 /// precede a direct-store phase); <see cref="AdvancedPhases"/> is what really persisted an authoritative
 /// answer, proven by its own timestamp advancing; <see cref="DegradedPhases"/> is what was due and failed. A
 /// phase can be due, fail, and still leave a usable price behind — the attempt is still degraded.

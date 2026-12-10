@@ -5,7 +5,7 @@ using Deals.BusinessLogic.Models.Steam;
 
 namespace Deals.BusinessLogic.Services;
 
-public sealed class SteamStoreClient(HttpClient httpClient) : ISteamStoreClient
+public sealed class SteamStoreClient(HttpClient httpClient, SteamRequestGovernor governor) : ISteamStoreClient
 {
     private const string Region = "mx";
     private const string Language = "spanish";
@@ -13,7 +13,7 @@ public sealed class SteamStoreClient(HttpClient httpClient) : ISteamStoreClient
     public async Task<IReadOnlyList<SteamSearchResult>> SearchAsync(string query, CancellationToken cancellationToken)
     {
         var uri = $"storesearch/?term={Uri.EscapeDataString(query)}&cc={Region}&l={Language}";
-        using var response = await httpClient.GetAsync(uri, cancellationToken);
+        using var response = await GetAsync(uri, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             throw new HttpRequestException("Steam search is unavailable.", null, response.StatusCode);
@@ -36,7 +36,7 @@ public sealed class SteamStoreClient(HttpClient httpClient) : ISteamStoreClient
     public async Task<SteamGameDetails?> GetAppDetailsAsync(int appId, CancellationToken cancellationToken)
     {
         var uri = $"appdetails?appids={appId}&cc={Region}&l={Language}";
-        using var response = await httpClient.GetAsync(uri, cancellationToken);
+        using var response = await GetAsync(uri, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             throw new HttpRequestException("Steam app details are unavailable.", null, response.StatusCode);
@@ -80,6 +80,20 @@ public sealed class SteamStoreClient(HttpClient httpClient) : ISteamStoreClient
                 DateTime.UtcNow,
                 GetString(data, "header_image"),
                 Publishers: GetPublishers(data));
+    }
+
+    /// <summary>
+    /// One HTTP attempt, framed by the Steam governor: the lease is taken before the request and the response
+    /// is reported back so a 429 becomes a cooldown for the shared Steam budget. Store search and app details
+    /// both go through here, and a retry is a new attempt that takes its own lease.
+    /// </summary>
+    private async Task<HttpResponseMessage> GetAsync(string path, CancellationToken cancellationToken)
+    {
+        using var lease = await governor.AcquireAsync(cancellationToken);
+
+        var response = await httpClient.GetAsync(path, cancellationToken);
+        governor.ObserveResponse(response);
+        return response;
     }
 
     // Steam appdetails publishers only: developers are deliberately never consulted.

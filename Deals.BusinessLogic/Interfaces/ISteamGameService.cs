@@ -30,7 +30,7 @@ public interface ISteamGameService
     ///
     /// <paramref name="ageHours"/> is the requester's window, bounded by
     /// <see cref="Deals.BusinessLogic.Models.Discovery.CatalogPriceRefreshLimits"/>; it is a parameter and never a
-    /// configuration read, so one run cannot inherit the 7-day provider TTL or a fixed 72 h guard per game. An
+    /// configuration read, so one run cannot inherit the 7-day offer-cache TTL or a fixed window per game; omitting it uses Steam's configured FreshnessHours. An
     /// out-of-range window throws before any provider is called.
     ///
     /// It returns a typed <see cref="SteamStalePriceRefresh"/> instead of only the details because the pipeline
@@ -40,7 +40,7 @@ public interface ISteamGameService
     Task<SteamStalePriceRefresh> RefreshStalePricesAsync(
         int appId,
         CancellationToken cancellationToken,
-        int ageHours = GameRefreshPolicy.StalePriceBatchHours);
+        int? ageHours = null);
 
     Task<IReadOnlyList<SteamSearchResult>> GetSuggestionsAsync(string? query, CancellationToken cancellationToken);
 

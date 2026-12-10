@@ -749,7 +749,7 @@ internal static class CatalogWishlistIsolationChecks
         public Task<SteamStalePriceRefresh> RefreshStalePricesAsync(
             int appId,
             CancellationToken cancellationToken,
-            int ageHours = GameRefreshPolicy.StalePriceBatchHours)
+            int? ageHours = null)
         {
             Calls.Add(appId);
             return Task.FromResult(new SteamStalePriceRefresh(

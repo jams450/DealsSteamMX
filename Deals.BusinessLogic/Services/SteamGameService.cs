@@ -39,7 +39,12 @@ public sealed class SteamGameService(
     // Scoped, and optional on purpose: the collector is an observer (spec S2/S3). When the host does not
     // register it — or a check builds the service by hand — every phase still runs exactly as before and no
     // diagnosis is produced. It is never static, so two runs (or a request and a run) can never share events.
-    ISyncDiagnosticsCollector? diagnostics = null) : ISteamGameService
+    ISyncDiagnosticsCollector? diagnostics = null,
+    // The configured freshness window of each provider phase (spec S2/S4). Optional for the same reason as the
+    // two settings above: a hand-built service (checks) keeps working with the documented default, and the host
+    // registers the real per-provider values. The manual batch never reads it — it gates every phase with the
+    // window the requester chose.
+    ProviderFreshnessSettings? freshness = null) : ISteamGameService
 {
     private const string Region = "mx";
     private const string GameType = "game";
@@ -515,7 +520,7 @@ public sealed class SteamGameService(
         CancellationToken cancellationToken,
         GameRefreshMode? mode = null,
         StalePriceAttemptRecorder? attempt = null,
-        TimeSpan? providerTtlOverride = null)
+        ProviderFreshnessSettings? providerWindowsOverride = null)
     {
         var refreshMode = mode ?? (forceRefresh ? GameRefreshMode.Full : GameRefreshMode.SteamOnly);
         var background = refreshMode == GameRefreshMode.BackgroundProviders;
@@ -535,14 +540,13 @@ public sealed class SteamGameService(
             MaxRefreshAfterDays);
         var refreshWindowStart = now.AddDays(-refreshDays);
 
-        // The stale-price batch does NOT reuse the configured provider TTL: it gates providers with the window the
-        // requester chose (spec S2/S3), passed explicitly by RefreshStalePricesAsync and bounded there. Every other
-        // mode keeps the configured 7-day window exactly as before.
-        var providerTtl = providerTtlOverride ?? (refreshMode == GameRefreshMode.StalePriceBatch
-            ? TimeSpan.FromHours(GameRefreshPolicy.StalePriceBatchHours)
-            : TimeSpan.FromDays(refreshDays));
+        // The stale-price batch does NOT reuse the configured provider windows: it gates every phase with the window
+        // the requester chose (spec S2/S3), passed explicitly by RefreshStalePricesAsync and bounded there. Every
+        // other mode reads each provider's own configured hours (ITAD:FreshnessHours, GgDeals:FreshnessHours, …),
+        // 24 h by default, so one provider's cadence never drags the others with it.
+        var providerWindows = providerWindowsOverride ?? freshness ?? ProviderFreshnessSettings.Default;
 
-        var initialPlan = GameRefreshPolicy.Create(refreshMode, now, providerTtl,
+        var initialPlan = GameRefreshPolicy.Create(refreshMode, now, providerWindows,
             snapshot is not null, snapshot is not null && HoldsSteamDetails(snapshot),
             snapshot?.ObservedAt ?? default, false, null, null, null, null, false, false);
         if (!initialPlan.CanRun)
@@ -620,7 +624,7 @@ public sealed class SteamGameService(
             ? await FindExternalIdAsync(snapshot?.GameId, GameExternalIdNamespaces.Epic, cancellationToken) : null;
         var microsoftExternalId = external
             ? await FindExternalIdAsync(snapshot?.GameId, GameExternalIdNamespaces.Xbox, cancellationToken) : null;
-        var plan = GameRefreshPolicy.Create(refreshMode, now, providerTtl,
+        var plan = GameRefreshPolicy.Create(refreshMode, now, providerWindows,
             snapshot is not null, snapshot is not null && HoldsSteamDetails(snapshot),
             snapshot?.ObservedAt ?? default, isComparable, snapshot?.OffersRefreshedAt,
             snapshot?.GgDealsRefreshedAt, snapshot?.EpicRefreshedAt, snapshot?.MicrosoftRefreshedAt,
@@ -976,9 +980,9 @@ public sealed class SteamGameService(
     /// plan simply has no steps, and the pass records a skip.
     ///
     /// The window is an explicit, bounded argument — <see cref="CatalogPriceRefreshLimits"/> — and never a
-    /// configuration read: the batch must not inherit the 7-day provider TTL, and it is no longer pinned to a hidden
-    /// 72 h guard either, so a 24 h or a 168 h run means what it says. An out-of-range window is refused here, before
-    /// any provider call.
+    /// configuration read: the batch must not inherit any provider's configured hours, and it is no longer pinned to
+    /// a hidden 72 h guard either, so a 24 h or a 168 h run means what it says. An out-of-range window is refused
+    /// here, before any provider call.
     ///
     /// The typed outcome is the point of this entry point: the pipeline turns a provider fault into a
     /// <c>Failed</c> phase result and still returns a details model, so "which due phase really answered" has to
@@ -987,10 +991,15 @@ public sealed class SteamGameService(
     public async Task<SteamStalePriceRefresh> RefreshStalePricesAsync(
         int appId,
         CancellationToken cancellationToken,
-        int ageHours = GameRefreshPolicy.StalePriceBatchHours)
+        int? ageHours = null)
     {
         if (appId <= 0) throw new ArgumentException("El appid de Steam debe ser un entero positivo.");
-        CatalogPriceRefreshLimits.ValidateAgeHours(ageHours, nameof(ageHours));
+
+        // Omitting the window means "this provider's configured one", not a constant. Steam's direct phase is the
+        // only one whose due gate is the caller's window, so without this fallback Steam:FreshnessHours would be a
+        // key that is validated, loaded and then read by nobody.
+        var hours = ageHours ?? freshness?.SteamHours ?? ProviderFreshnessSettings.DefaultHours;
+        CatalogPriceRefreshLimits.ValidateAgeHours(hours, nameof(ageHours));
 
         var attempt = new StalePriceAttemptRecorder();
         using var gateLease = AcquireAppGate(appId);
@@ -1004,7 +1013,8 @@ public sealed class SteamGameService(
                 cancellationToken,
                 GameRefreshMode.StalePriceBatch,
                 attempt,
-                TimeSpan.FromHours(ageHours));
+                // One chosen number for every phase, Steam included: the batch exists to reprice that window.
+                ProviderFreshnessSettings.AllHours(hours));
             return attempt.ToResult();
         }
         finally { gateLease.Semaphore.Release(); }

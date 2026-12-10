@@ -13,9 +13,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 /// <summary>
 /// Spec S2/S3: the chosen <c>ageHours</c> of the manual pending-price pass must be the SAME window everywhere —
 /// the cheapest-price winner's bucket, the per-provider due gates, the selection, the before/after measurement and
-/// the remaining count — while the monitor and the wishlist badges stay fixed at 72 h.
+/// the remaining count — while the monitor and the wishlist badges keep one documented window (24 h, the same
+/// default every provider section starts from).
 ///
-/// Every case is stated at 24, 72 and 168 hours over the same persisted fixture, so a hidden 72 h constant fails
+/// Every case is stated at 24, 72 and 168 hours over the same persisted fixture, so a hidden constant fails
 /// here instead of only in production. The pass runs offline: the real service, the real queries and the real
 /// repository over an in-memory database, with the provider doubled, so "no provider traffic" and "which window the
 /// phase actually received" are observations rather than promises.
@@ -53,18 +54,19 @@ internal static class CatalogAgeHoursChecks
     }
 
     /// <summary>
-    /// The monitor is not configurable: it keeps the documented 72 h window and reports it. The job's default is the
-    /// same number, but it is a default of a bounded choice (1..720), not the monitor's constant reused as a ceiling.
+    /// The monitor reports one documented window: 24 h, the same default every provider section starts from. The
+    /// job's default is the same number, but it is a default of a bounded choice (1..720), not the monitor's constant
+    /// reused as a ceiling.
     /// </summary>
     private static void MonitorStaysFixed()
     {
-        CheckEqual(72, CatalogFreshness.Hours, "the monitor window is still 72 h");
-        CheckEqual(Now.AddHours(-72), CatalogFreshness.Cutoff(Now), "the monitor cutoff is still 72 h");
+        CheckEqual(24, CatalogFreshness.Hours, "the monitor window is 24 h");
+        CheckEqual(Now.AddHours(-24), CatalogFreshness.Cutoff(Now), "the monitor cutoff is 24 h");
         CheckEqual(Now.AddHours(-168), CatalogFreshness.Cutoff(Now, 168), "a chosen cutoff is the chosen hours");
 
         CheckEqual(1, CatalogPriceRefreshLimits.MinAgeHours, "the smallest chosen window is 1 h");
         CheckEqual(720, CatalogPriceRefreshLimits.MaxAgeHours, "the largest chosen window is 720 h");
-        CheckEqual(72, CatalogPriceRefreshLimits.DefaultAgeHours, "the default chosen window is 72 h");
+        CheckEqual(24, CatalogPriceRefreshLimits.DefaultAgeHours, "the default chosen window is 24 h");
 
         foreach (var invalid in new[] { 0, -1, 721, int.MaxValue })
         {
@@ -122,10 +124,10 @@ internal static class CatalogAgeHoursChecks
                 $"a game with no price has no chosen instant at {hours} h");
         }
 
-        // PRESERVE: the monitor's own call (no age argument) still means 72 h.
+        // PRESERVE: the monitor's own call (no age argument) still means its documented 24 h.
         var monitor = ByGame(CatalogFreshnessQueries.GameStates(games, prices, Now));
-        CheckEqual(at72[11].Status, monitor[11].Status, "the monitor's default window is unchanged");
-        CheckEqual(at72[13].Status, monitor[13].Status, "the monitor's default window is unchanged");
+        CheckEqual(at24[11].Status, monitor[11].Status, "the monitor's default window is 24 h");
+        CheckEqual(at24[13].Status, monitor[13].Status, "the monitor's default window is 24 h");
     }
 
     /// <summary>
@@ -183,9 +185,9 @@ internal static class CatalogAgeHoursChecks
         Check(!CatalogFreshnessQueries.DuePhaseGate(Now, 24).Compile()(fresh), "a 1 h stamp is not due at 24 h");
         Check(!CatalogFreshnessQueries.DuePhaseGate(Now, 720).Compile()(fresh), "a 1 h stamp is not due at 720 h");
 
-        // PRESERVE: the gate without an age argument is still the 72 h monitor window.
+        // PRESERVE: the gate without an age argument is still the documented 24 h monitor window.
         CheckEqual(
-            CatalogFreshnessQueries.DuePhaseGate(Now, 72).Compile()(old),
+            CatalogFreshnessQueries.DuePhaseGate(Now, CatalogFreshness.Hours).Compile()(old),
             CatalogFreshnessQueries.DuePhaseGate(Now).Compile()(old),
             "the default due gate is unchanged");
     }
@@ -303,14 +305,14 @@ internal static class CatalogAgeHoursChecks
         CheckEqual(1, outcome168.Remaining,
             "the remaining count uses 168 h too: the 100 h old price is no longer pending, the missing one is");
 
-        // The default of the pass is the documented 72 h, not a hidden constant of its own.
+        // The default of the pass is the documented 24 h, not a hidden constant of its own.
         using var byDefault = Seed(Now.AddHours(-30), Now.AddHours(-100));
         var outcomeDefault = Service(byDefault, new RecordingSteamGameService())
             .RefreshPendingAsync(Requester, CancellationToken.None)
             .GetAwaiter().GetResult();
         CheckEqual(CatalogPriceRefreshLimits.DefaultAgeHours, outcomeDefault.AgeHours,
             "an omitted window is the documented default");
-        CheckEqual(2, outcomeDefault.Pending, "the default window behaves exactly like 72 h");
+        CheckEqual(3, outcomeDefault.Pending, "the default window behaves exactly like 24 h");
 
         // Spec S2: the pass itself refuses a window outside 1..720 before touching a provider.
         using var refused = Seed(Now.AddHours(-30), Now.AddHours(-100));
@@ -518,10 +520,12 @@ internal static class CatalogAgeHoursChecks
         public Task<SteamStalePriceRefresh> RefreshStalePricesAsync(
             int appId,
             CancellationToken cancellationToken,
-            int ageHours = GameRefreshPolicy.StalePriceBatchHours)
+            int? ageHours = null)
         {
             Calls.Add(appId);
-            AgeHours.Add(ageHours);
+            // Omitting the window means the provider's configured one; recording the resolved number keeps the
+            // assertion about "which window the pass asked for" meaningful.
+            AgeHours.Add(ageHours ?? ProviderFreshnessSettings.DefaultHours);
             return Task.FromResult(SteamStalePriceRefresh.Declined());
         }
 

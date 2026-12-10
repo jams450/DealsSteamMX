@@ -12,7 +12,7 @@ namespace JobsChecks;
 /// age the requester wants re-priced — and every other job keeps its boolean option semantics unchanged.
 ///
 /// The contract is pinned at the JSON boundary on purpose: the admin page reads the catalog response, not these
-/// records, so "the option is an integer between 1 and 720 whose defaultValue is the number 72" has to be true of
+/// records, so "the option is an integer between 1 and 720 whose defaultValue is the number 24" has to be true of
 /// what is serialised. The additive rule is checked in both directions: a new <c>type</c>/<c>minValue</c>/
 /// <c>maxValue</c> must appear for the integer option, a boolean option must keep working exactly as before, and a
 /// numeric value must never be accepted for a switch (or for a job that declares no options).
@@ -57,8 +57,8 @@ internal static class NumericJobOptionChecks
 
     /// <summary>
     /// The descriptor of the price pass: one option, the documented key, the integer type, the 1..720 bounds and the
-    /// 72-hour default. The label is the one the user asked for, and the help text has to say two things the user
-    /// cannot infer: it is the requester's own wishlist, and it is independent of the fixed 72 h monitor.
+    /// 24-hour default. The label is the one the user asked for, and the help text has to say two things the user
+    /// cannot infer: it is the requester's own wishlist, and it is independent of the monitor's per-provider window.
     /// </summary>
     private static void DescriptorContract()
     {
@@ -83,7 +83,7 @@ internal static class NumericJobOptionChecks
             "the option declares its integer type instead of relying on a missing field");
         CheckEqual(JsonValueKind.Number, root.GetProperty("defaultValue").ValueKind,
             "the default is a number, not a boolean");
-        CheckEqual(72, root.GetProperty("defaultValue").GetInt32(), "the default window is 72 hours");
+        CheckEqual(24, root.GetProperty("defaultValue").GetInt32(), "the default window is 24 hours");
         CheckEqual(1, root.GetProperty("minValue").GetInt32(), "the smallest accepted window is 1 hour");
         CheckEqual(720, root.GetProperty("maxValue").GetInt32(), "the largest accepted window is 720 hours");
 
@@ -144,7 +144,7 @@ internal static class NumericJobOptionChecks
 
     /// <summary>
     /// The catalog response is the contract the admin page consumes. A boolean option keeps its old fields and gains
-    /// an explicit <c>boolean</c> type; the new numeric option carries the number 72 and its bounds so the page can
+    /// an explicit <c>boolean</c> type; the new numeric option carries the number 24 and its bounds so the page can
     /// render an hours input without knowing the job. <c>minValue</c>/<c>maxValue</c> are absent for switches, which
     /// is what "optional" means for the frozen contract.
     /// </summary>
@@ -163,7 +163,7 @@ internal static class NumericJobOptionChecks
         var integerRoot = integerDocument.RootElement;
         CheckEqual(AgeHoursKey, integerRoot.GetProperty("key").GetString(), "the response keeps the key");
         CheckEqual("integer", integerRoot.GetProperty("type").GetString(), "the response carries the integer type");
-        CheckEqual(72, integerRoot.GetProperty("defaultValue").GetInt32(),
+        CheckEqual(24, integerRoot.GetProperty("defaultValue").GetInt32(),
             "the response carries the numeric default");
         CheckEqual(1, integerRoot.GetProperty("minValue").GetInt32(), "the response carries the minimum");
         CheckEqual(720, integerRoot.GetProperty("maxValue").GetInt32(), "the response carries the maximum");
@@ -182,7 +182,7 @@ internal static class NumericJobOptionChecks
 
     /// <summary>
     /// Both boundary values and the documented default are accepted, and the chosen number reaches the run's
-    /// details as a JSON number. A value stored as a string would read as "72" in the history and could not be
+    /// details as a JSON number. A value stored as a string would read as "24" in the history and could not be
     /// compared with the window the pass actually used, so the type is asserted, not just the value.
     /// </summary>
     private static void AcceptsBoundedIntegers()
@@ -191,7 +191,7 @@ internal static class NumericJobOptionChecks
 
         var absent = Parse(catalog, PricePass, null);
         Check(absent.Succeeded, "absent options fall back to the documented default");
-        CheckEqual(72, AgeHoursOf(absent), "an absent ageHours means 72 hours");
+        CheckEqual(24, AgeHoursOf(absent), "an absent ageHours means 24 hours");
 
         foreach (var hours in new[] { 1, 24, 72, 168, 720 })
         {
@@ -407,8 +407,8 @@ internal static class NumericJobOptionChecks
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
         await new CatalogPriceRefreshJobExecutor(byDefault).ExecuteAsync(
             JobRunOptions.Empty, requestedByUserId: 42, CancellationToken.None);
-        CheckEqual("72", string.Join(",", byDefault.AgeHours),
-            "an unparameterised run uses the documented 72 h default");
+        CheckEqual("24", string.Join(",", byDefault.AgeHours),
+            "an unparameterised run uses the documented 24 h default");
     }
 
     /// <summary>
@@ -442,7 +442,7 @@ internal static class NumericJobOptionChecks
             "the start record keeps the chosen 168 h window");
 
         // The documented default is persisted numerically too, so an unparameterised row cannot be read as "no
-        // choice made" while the run used 72 h.
+        // choice made" while the run used 24 h.
         var defaultTracker = new RecordingTracker();
         var defaultRun = new JobSubmissionService(
             catalog, new FakeJobRunQueue(), defaultTracker, NullLogger<JobSubmissionService>.Instance);
@@ -453,8 +453,8 @@ internal static class NumericJobOptionChecks
         var defaultStart = StartDetails(defaultTracker.StartedDetails[0]);
         CheckEqual(JsonValueKind.Number, defaultStart.GetProperty("requested").GetProperty(AgeHoursKey).ValueKind,
             "the default window is recorded as a JSON number");
-        CheckEqual(72, defaultStart.GetProperty("requested").GetProperty(AgeHoursKey).GetInt32(),
-            "the default window recorded is 72 h");
+        CheckEqual(24, defaultStart.GetProperty("requested").GetProperty(AgeHoursKey).GetInt32(),
+            "the default window recorded is 24 h");
 
         // PRESERVE: no other job gains start details. Their baseline was null and stays null.
         foreach (var (job, payload) in new[]

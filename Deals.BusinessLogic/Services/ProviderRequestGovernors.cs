@@ -10,13 +10,13 @@ public sealed class ItadRequestGovernor : IDisposable
     private readonly ILogger<ItadRequestGovernor> logger;
 
     public ItadRequestGovernor(
-        int requestsPerFiveMinutes,
+        int requestsPerMinute,
         int maxBurst,
         int minDelayMilliseconds,
         ILogger<ItadRequestGovernor> logger)
     {
         governor = new WindowGovernor(
-            [(TimeSpan.FromMinutes(5), requestsPerFiveMinutes)],
+            [(TimeSpan.FromMinutes(1), requestsPerMinute)],
             maxBurst,
             minDelayMilliseconds);
         this.logger = logger;

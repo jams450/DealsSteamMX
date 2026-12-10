@@ -160,6 +160,15 @@ public static class ServiceCollectionExtensions
             .Validate(
                 options => !SecretPlaceholder.IsPlaceholder(options.ApiKey),
                 "ITAD:ApiKey must be configured with a non-placeholder value.")
+            .Validate(
+                options => options.RateLimit > 0 && options.RateLimitPerHour > 0 && options.MinDelayMilliseconds >= 0,
+                "ITAD:RateLimit, RateLimitPerHour and MinDelayMilliseconds must be positive.")
+            .Validate(
+                options => options.RateLimitBurst > 0 && options.RateLimitBurst <= options.RateLimit,
+                "ITAD:RateLimitBurst must be positive and no larger than RateLimit.")
+            .Validate(
+                options => options.FreshnessHours is >= 1 and <= 720,
+                "ITAD:FreshnessHours must be between 1 and 720.")
             .ValidateOnStart();
 
         services.AddSingleton(serviceProvider =>
@@ -175,31 +184,69 @@ public static class ServiceCollectionExtensions
             return new SteamOffersSettings(options.RefreshAfterDays);
         });
 
+        // Every governor reads its own provider section, so a provider and its pace come from one place:
+        // ITAD:RateLimit, GgDeals:RateLimit, Epic:RateLimit, Microsoft:RateLimit, Steam:RateLimit.
+        services.AddOptions<SteamOptions>()
+            .Validate(
+                options => IsHttps(options.StoreBaseUrl),
+                "Steam:StoreBaseUrl must be an absolute HTTPS URL.")
+            .Validate(
+                options => options.RateLimit > 0 && options.RateLimitPerHour > 0 && options.MinDelayMilliseconds >= 0,
+                "Steam:RateLimit, RateLimitPerHour and MinDelayMilliseconds must be positive.")
+            .Validate(
+                options => options.FreshnessHours is >= 1 and <= 720,
+                "Steam:FreshnessHours must be between 1 and 720.")
+            .ValidateOnStart();
+
         services.AddSingleton(serviceProvider =>
         {
-            var budget = serviceProvider.GetRequiredService<IOptions<JobBudgetOptions>>().Value.Itad;
+            var options = serviceProvider.GetRequiredService<IOptions<ItadOptions>>().Value;
             return new ItadRequestGovernor(
-                budget.RequestsPerFiveMinutes,
-                budget.MaxBurst,
-                budget.MinDelayMilliseconds,
+                options.RateLimit,
+                options.RateLimitBurst,
+                options.MinDelayMilliseconds,
                 serviceProvider.GetRequiredService<ILogger<ItadRequestGovernor>>());
         });
         services.AddSingleton(serviceProvider =>
         {
-            var budget = serviceProvider.GetRequiredService<IOptions<JobBudgetOptions>>().Value.GgDeals;
-            return new GgDealsRequestGovernor(budget.RecordsPerMinute, budget.RecordsPerHour, budget.MaxBurstRecords, budget.MinDelayMilliseconds);
+            var options = serviceProvider.GetRequiredService<IOptions<GgDealsOptions>>().Value;
+            return new GgDealsRequestGovernor(options.RateLimit, options.RateLimitPerHour, options.RateLimitBurst, options.MinDelayMilliseconds);
         });
 
         // Separate process-wide policies shared by foreground and background HTTP attempts.
         services.AddSingleton(serviceProvider =>
         {
-            var budget = serviceProvider.GetRequiredService<IOptions<JobBudgetOptions>>().Value.Epic;
-            return new EpicRequestGovernor(budget.RequestsPerMinute, budget.RequestsPerHour, budget.MinDelayMilliseconds);
+            var options = serviceProvider.GetRequiredService<IOptions<EpicOptions>>().Value;
+            return new EpicRequestGovernor(options.RateLimit, options.RateLimitPerHour, options.MinDelayMilliseconds);
         });
         services.AddSingleton(serviceProvider =>
         {
-            var budget = serviceProvider.GetRequiredService<IOptions<JobBudgetOptions>>().Value.Microsoft;
-            return new MicrosoftRequestGovernor(budget.RequestsPerMinute, budget.RequestsPerHour, budget.MinDelayMilliseconds);
+            var options = serviceProvider.GetRequiredService<IOptions<MicrosoftOptions>>().Value;
+            return new MicrosoftRequestGovernor(options.RateLimit, options.RateLimitPerHour, options.MinDelayMilliseconds);
+        });
+        services.AddSingleton(serviceProvider =>
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<SteamOptions>>().Value;
+            return new SteamRequestGovernor(options.RateLimit, options.RateLimitPerHour, options.MinDelayMilliseconds);
+        });
+
+        // Per-provider freshness windows (spec S2/S4): one hour value per price phase, read from the section that
+        // already owns that provider's budget, so a provider and its cadence come from one place. The type refuses
+        // values outside 1..720 instead of coercing them, so a typo cannot silently gate a window nobody asked for.
+        services.AddSingleton(serviceProvider =>
+        {
+            var steam = serviceProvider.GetRequiredService<IOptions<SteamOptions>>().Value;
+            var itad = serviceProvider.GetRequiredService<IOptions<ItadOptions>>().Value;
+            var ggDeals = serviceProvider.GetRequiredService<IOptions<GgDealsOptions>>().Value;
+            var epic = serviceProvider.GetRequiredService<IOptions<EpicOptions>>().Value;
+            var microsoft = serviceProvider.GetRequiredService<IOptions<MicrosoftOptions>>().Value;
+
+            return new ProviderFreshnessSettings(
+                steam.FreshnessHours,
+                itad.FreshnessHours,
+                ggDeals.FreshnessHours,
+                epic.FreshnessHours,
+                microsoft.FreshnessHours);
         });
 
         services.AddHttpClient<IItadClient, ItadClient>((serviceProvider, client) =>
@@ -231,6 +278,15 @@ public static class ServiceCollectionExtensions
             .Validate(
                 options => !SecretPlaceholder.IsPlaceholder(options.ApiKey),
                 "GgDeals:ApiKey must be configured with a non-placeholder value.")
+            .Validate(
+                options => options.RateLimit > 0 && options.RateLimitPerHour > 0 && options.MinDelayMilliseconds >= 0,
+                "GgDeals:RateLimit, RateLimitPerHour and MinDelayMilliseconds must be positive.")
+            .Validate(
+                options => options.RateLimitBurst is > 0 and <= 100 && options.RateLimitBurst <= options.RateLimit,
+                "GgDeals:RateLimitBurst must be positive, no larger than RateLimit and no larger than the client's 100-id call limit.")
+            .Validate(
+                options => options.FreshnessHours is >= 1 and <= 720,
+                "GgDeals:FreshnessHours must be between 1 and 720.")
             .ValidateOnStart();
 
         services.AddSingleton(serviceProvider =>
@@ -264,6 +320,12 @@ public static class ServiceCollectionExtensions
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.UserAgent) && options.UserAgent.Length <= 256,
                 "Epic:UserAgent must be configured: the store answers 403 without one.")
+            .Validate(
+                options => options.RateLimit > 0 && options.RateLimitPerHour > 0 && options.MinDelayMilliseconds >= 0,
+                "Epic:RateLimit, RateLimitPerHour and MinDelayMilliseconds must be positive.")
+            .Validate(
+                options => options.FreshnessHours is >= 1 and <= 720,
+                "Epic:FreshnessHours must be between 1 and 720.")
             .ValidateOnStart();
 
         services.AddSingleton(serviceProvider =>
@@ -306,6 +368,12 @@ public static class ServiceCollectionExtensions
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.UserAgent) && options.UserAgent.Length <= 256,
                 "Microsoft:UserAgent must be configured.")
+            .Validate(
+                options => options.RateLimit > 0 && options.RateLimitPerHour > 0 && options.MinDelayMilliseconds >= 0,
+                "Microsoft:RateLimit, RateLimitPerHour and MinDelayMilliseconds must be positive.")
+            .Validate(
+                options => options.FreshnessHours is >= 1 and <= 720,
+                "Microsoft:FreshnessHours must be between 1 and 720.")
             .ValidateOnStart();
 
         services.AddSingleton(serviceProvider =>
@@ -492,12 +560,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CatalogPriceRefreshJobExecutor>();
         services.AddScoped<IJobExecutor>(sp => sp.GetRequiredService<CatalogPriceRefreshJobExecutor>());
         services.AddHostedService<JobRunDispatchService>();
+        // Provider budgets moved to their own sections; this group only keeps the job log's own budgets.
         services.AddOptions<JobBudgetOptions>()
             .Validate(options => options.RetentionDays > 0 && options.PurgeBatchSize > 0, "JobBudgets retention and purge batch must be positive.")
-            .Validate(options => options.Itad.RequestsPerFiveMinutes > 0 && options.Itad.MaxBurst > 0 && options.Itad.MinDelayMilliseconds >= 0, "JobBudgets:Itad values are invalid.")
-            .Validate(options => options.GgDeals.RecordsPerMinute > 0 && options.GgDeals.RecordsPerHour > 0 && options.GgDeals.MaxBurstRecords > 0 && options.GgDeals.MaxBurstRecords <= 100 && options.GgDeals.MaxBurstRecords <= options.GgDeals.RecordsPerMinute && options.GgDeals.MaxBurstRecords <= options.GgDeals.RecordsPerHour && options.GgDeals.MinDelayMilliseconds >= 0, "JobBudgets:GgDeals values are invalid.")
-            .Validate(options => options.Epic is { IsValid: true }, "JobBudgets:Epic requires positive request limits and nonnegative delay.")
-            .Validate(options => options.Microsoft is { IsValid: true }, "JobBudgets:Microsoft requires positive request limits and nonnegative delay.")
             .ValidateOnStart();
         services.AddHostedService<WishlistSyncJob>();
         services.AddHostedService<JobRunPurgeJob>();

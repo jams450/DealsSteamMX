@@ -47,8 +47,13 @@ public sealed class NtfyOptions
     /// <summary>HttpClient timeout for one ntfy POST. A timeout is ambiguous (at-least-once), never a hard failure.</summary>
     public int RequestTimeoutSeconds { get; set; } = 10;
 
-    /// <summary>Snapshots older than this are not comparable and are never alerted on.</summary>
-    public int MaxSnapshotAgeHours { get; set; } = 72;
+    /// <summary>
+    /// Snapshots older than this are not comparable and are never alerted on. 24 h, aligned with the per-provider
+    /// freshness window (<see cref="Deals.BusinessLogic.Services.ProviderFreshnessSettings.DefaultHours"/>): a price the
+    /// monitor already calls stale must not become an alert as if it were today's. It stays a separate knob on
+    /// purpose — it decides which snapshots may become alerts, it never decides what the monitor calls stale.
+    /// </summary>
+    public int MaxSnapshotAgeHours { get; set; } = 24;
 
     /// <summary>Viable discount threshold fed to the wishlist score formula. 0-95.</summary>
     public int MinViableDiscountPercent { get; set; } = 50;

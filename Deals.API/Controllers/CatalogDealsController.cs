@@ -23,7 +23,7 @@ namespace Deals.API.Controllers;
 /// games are first-class members: an offer anchored to `game_id` alone gets a card with its own provider URL.
 ///
 /// It also answers `GET /api/catalogdeals/freshness`: the price-coverage monitor of the *requesting user's
-/// wishlist* (`recent` / `stale` / `missing` over 72 hours, plus per-provider price and consultation dates).
+/// wishlist* (`recent` / `stale` / `missing` over the monitor's window (24 h by default), plus per-provider price and consultation dates).
 /// The three category tabs stay global; only this monitor and the manual pending-price pass are personal (spec
 /// S4, user correction «es solo whislist»). Both surfaces answer from the same persisted rows and never call a
 /// provider, write a price, touch identity or read a bundle. Steam-less wished games are first-class members:
@@ -37,7 +37,7 @@ namespace Deals.API.Controllers;
 /// Freshness and the scoring threshold are the notifier's own settings (<see cref="NtfyOptions"/>), so a card
 /// and a notification can never disagree about what "fresh" or "viable" means; disabling the notifier
 /// (<see cref="NtfyOptions.Enabled"/>) only stops the sending job, it does not empty this page. The monitor's
-/// 72-hour window is deliberately its own constant (<see cref="CatalogFreshness.Hours"/>): notification
+/// 24-hour window is deliberately its own constant (<see cref="CatalogFreshness.Hours"/>): notification
 /// freshness is unchanged by this endpoint and the monitor's window cannot be moved by a notifier setting.
 ///
 /// An unknown `category` or `status` is rejected with 400 by the shared exception handler (Spanish

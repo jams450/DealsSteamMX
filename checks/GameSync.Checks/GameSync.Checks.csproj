@@ -5,6 +5,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The provider-section defaults (ITAD/GgDeals/Epic/Microsoft/Steam RateLimit, RateLimitBurst, FreshnessHours)
+         live on the option types in Deals.API, so the checks read the same defaults the API binds. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../Deals.API/Deals.API.csproj" />
     <ProjectReference Include="../../Deals.BusinessLogic/Deals.BusinessLogic.csproj" />
   </ItemGroup>
 </Project>

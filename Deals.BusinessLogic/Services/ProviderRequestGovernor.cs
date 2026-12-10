@@ -93,3 +93,13 @@ public sealed class MicrosoftRequestGovernor(int requestsPerMinute = 30, int req
     int minDelayMilliseconds = 1000, TimeProvider? timeProvider = null,
     TimeSpan? minuteWindow = null, TimeSpan? hourWindow = null)
     : ProviderRequestGovernor(requestsPerMinute, requestsPerHour, minDelayMilliseconds, timeProvider, minuteWindow, hourWindow);
+
+/// <summary>
+/// Independent budget for the Steam store front and the Steam Web API. Both hosts share one budget because they
+/// are one provider: a pass that prices Steam and then reads the wishlist must not double the rate it presents
+/// to Valve. Valve publishes no quota for either endpoint, so the defaults are cautious by construction.
+/// </summary>
+public sealed class SteamRequestGovernor(int requestsPerMinute = 60, int requestsPerHour = 600,
+    int minDelayMilliseconds = 500, TimeProvider? timeProvider = null,
+    TimeSpan? minuteWindow = null, TimeSpan? hourWindow = null)
+    : ProviderRequestGovernor(requestsPerMinute, requestsPerHour, minDelayMilliseconds, timeProvider, minuteWindow, hourWindow);

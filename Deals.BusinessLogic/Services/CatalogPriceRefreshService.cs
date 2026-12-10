@@ -25,8 +25,8 @@ namespace Deals.BusinessLogic.Services;
 /// GetAppDetailsAsync and persists the returned store snapshot, including price and metadata; the ITAD phase
 /// resolves provider identity when needed. Both run under the batch's independent gates, all derived from the same
 /// <c>ageHours</c>: the bucket of the cheapest stored price, the per-phase due gates, the selection, the
-/// before/after measurement and the remaining count. 72 is only the caller's default — no per-game code re-reads a
-/// fixed 72 h window, and the monitor's own window is not consulted.
+/// before/after measurement and the remaining count. 24 is only the caller's default — no per-game code re-reads a
+/// fixed window, and the configured per-provider windows are not consulted.
 ///
 /// The wishlist is the only scope: the library (<c>owned</c>), the favourites and other accounts are not read,
 /// and the requester's id is a required argument, so an anonymous run is impossible by construction rather
@@ -190,7 +190,7 @@ public sealed class CatalogPriceRefreshService(
 
         var remainingAsOfUtc = clock.GetUtcNow().UtcDateTime;
         // The remaining count is measured with the SAME window: a run that moved a 24 h boundary and then counted the
-        // rest at 72 h would report a wishlist it did not leave behind.
+        // rest at 24 h would report a wishlist it did not leave behind.
         var remaining = await CatalogFreshnessQueries
             .Pending(CatalogFreshnessQueries.GameStates(
                 CatalogFreshnessQueries.WishlistGames(repository.Get<Game>(), scope.GameIds),

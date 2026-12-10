@@ -29,4 +29,19 @@ public sealed class MicrosoftOptions
     public string UserAgent { get; set; } = "DealsExt/1.0 (+https://amitzi.xyz)";
 
     public int TimeoutSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// Requests per minute. The catalog answers the server and any client without a WAF, so this budget only has
+    /// to be polite. A local safety policy, not a verified external quota.
+    /// </summary>
+    public int RateLimit { get; set; } = 30;
+
+    /// <summary>Request ceiling over an hour.</summary>
+    public int RateLimitPerHour { get; set; } = 600;
+
+    /// <summary>Minimum delay between two admitted requests.</summary>
+    public int MinDelayMilliseconds { get; set; } = 1000;
+
+    /// <summary>Hours a price from this store still counts as fresh. Out-of-range values are refused at startup.</summary>
+    public int FreshnessHours { get; set; } = 24;
 }

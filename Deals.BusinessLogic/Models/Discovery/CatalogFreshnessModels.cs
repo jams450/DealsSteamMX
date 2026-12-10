@@ -5,26 +5,31 @@ using Deals.Models.Entities;
 namespace Deals.BusinessLogic.Models.Discovery;
 
 /// <summary>
-/// The freshness window of the monitor (spec S4/S6). It is a constant, not a setting: the panel's contract
-/// says "72 hours" and the wishlist badges keep saying it whatever a manual run was asked for. The notifier's
-/// <c>MaxSnapshotAgeHours</c> is a *different* knob (it decides which snapshots may become alerts); reusing it
-/// here would let a notification setting silently change what the monitor calls stale.
+/// The freshness window of the monitor (spec S2/S4). It is a default, not a hidden constant: every provider section
+/// carries its own <c>FreshnessHours</c> (24 h out of the box) and each price phase is gated by that provider's value
+/// through <see cref="Services.ProviderFreshnessSettings"/>. The monitor itself buckets with this one documented
+/// number, because a bucket describes the cheapest price across providers and must not need five windows to answer;
+/// 24 h is what every provider starts at, so the panel and the gates speak about the same day.
 ///
-/// The manual pending-price pass does not use this constant as its window: it takes the requester's chosen
-/// <c>ageHours</c> (spec S2/S3), which is bounded by <see cref="CatalogPriceRefreshLimits"/>. 72 is its default,
-/// and it stays the monitor's only value on purpose — one surface is configurable, the other is not.
+/// The notifier's <c>MaxSnapshotAgeHours</c> is a *different* knob (it decides which snapshots may become alerts) and
+/// it is aligned at 24 h on purpose; it is not read here, so a notification setting can never change what the
+/// monitor calls stale.
+///
+/// The manual pending-price pass does not use this constant as its window either: it takes the requester's chosen
+/// <c>ageHours</c> (spec S2/S3), which is bounded by <see cref="CatalogPriceRefreshLimits"/>. 24 is its default, and
+/// the pass gates every phase with the chosen number instead of any provider's configuration.
 /// </summary>
 public static class CatalogFreshness
 {
-    public const int Hours = 72;
+    public const int Hours = 24;
 
     public static TimeSpan Window { get; } = TimeSpan.FromHours(Hours);
 
     public static DateTime Cutoff(DateTime asOfUtc) => asOfUtc - Window;
 
     /// <summary>
-    /// Cutoff of a chosen window. Out-of-range hours are refused instead of being coerced to 72: a silent fallback
-    /// would make the pass price a window nobody asked for, and the run record would claim the chosen one.
+    /// Cutoff of a chosen window. Out-of-range hours are refused instead of being coerced to the default: a silent
+    /// fallback would make the pass price a window nobody asked for, and the run record would claim the chosen one.
     /// </summary>
     public static DateTime Cutoff(DateTime asOfUtc, int ageHours) =>
         asOfUtc - TimeSpan.FromHours(CatalogPriceRefreshLimits.ValidateAgeHours(ageHours));
@@ -314,9 +319,9 @@ public sealed record CatalogPriceRefreshCandidate
 /// operator ask for the unbounded sweep this job exists to avoid — and so is the range of the one option the pass
 /// does take: how many hours of price age the requester wants re-priced (spec S2/S3).
 ///
-/// <see cref="DefaultAgeHours"/> is the documented default, not a ceiling: it is the same 72 h the monitor uses, but
+/// <see cref="DefaultAgeHours"/> is the documented default, not a ceiling: it is the same 24 h the monitor uses, but
 /// the pass accepts any whole number of hours from <see cref="MinAgeHours"/> to <see cref="MaxAgeHours"/>. The
-/// monitor keeps its fixed window; only this job is parameterised.
+/// monitor keeps its documented window; only this job is parameterised.
 /// </summary>
 public static class CatalogPriceRefreshLimits
 {
@@ -329,7 +334,7 @@ public static class CatalogPriceRefreshLimits
     public const int MaxAgeHours = 720;
 
     /// <summary>The window a run gets when the requester does not choose one (spec S1/S2).</summary>
-    public const int DefaultAgeHours = 72;
+    public const int DefaultAgeHours = 24;
 
     /// <summary>
     /// The single validation of a chosen window, shared by the option parser, the query cutoff, the pass and the
@@ -468,7 +473,7 @@ public static class CatalogPriceRefreshMeasurement
 /// are not coverage either, so the pass reports them and never calls a zero-selected run "nothing pending" while
 /// they exist.</item>
 /// <item><b>ageHours</b>: the window this run really used (spec S2/S3). It travels in the record so a history entry
-/// can never be read with the monitor's fixed 72 h by mistake;</item>
+/// can never be read with the monitor's documented 24 h by mistake;</item>
 /// <item><b>olderPricePending</b>: pending games whose CHEAPEST stored price is older than <b>ageHours</b>;</item>
 /// <item><b>missingPricePending</b>: pending games with no usable comparable price at all. Both are included by
 /// default as the user asked; splitting them is what makes the report honest about which half was repriced.</item>
@@ -742,7 +747,7 @@ public static class CatalogFreshnessQueries
     /// never scan prices of games outside the caller's list.
     ///
     /// <paramref name="ageHours"/> is the window the bucket is drawn against (spec S2/S3). The monitor always uses
-    /// its fixed <see cref="CatalogFreshness.Hours"/>; the manual pass passes the window the requester chose, so
+    /// its documented <see cref="CatalogFreshness.Hours"/>; the manual pass passes the window the requester chose, so
     /// "pending" means the same thing to both surfaces without the pass inheriting a hidden constant.
     /// </summary>
     public static IQueryable<CatalogFreshnessGameState> GameStates(
@@ -891,7 +896,7 @@ public static class CatalogFreshnessQueries
     /// Whether at least one price phase of this snapshot would actually run: the Steam direct snapshot, or any
     /// provider stamp, is missing, older than the window, or in the future (corrupt evidence must not park a game
     /// out of the batch). The window is <paramref name="ageHours"/> — the requester's choice for a manual pass, the
-    /// monitor's fixed 72 h (and every other caller's default) otherwise.
+    /// monitor's documented <see cref="CatalogFreshness.Hours"/> (and every other caller's default) otherwise.
     ///
     /// This is the named, stricter per-phase evaluation the pass uses on top of the game-coverage buckets
     /// (spec S4/S5). It is what stops a title no shop can price — delisted, no MX offer, no identity match —

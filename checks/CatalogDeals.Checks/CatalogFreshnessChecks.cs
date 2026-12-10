@@ -18,7 +18,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 /// <list type="number">
 /// <item>over in-memory entity lists, which asserts the actual classification, ordering, counting and
 /// pending-selection behaviour — the freshness buckets are a price-coverage statement, and these checks pin
-/// the bucket boundaries (72h), the region/currency/comparability gates, the future-stamp refusal and the
+/// the bucket boundaries (24 h, the default every provider section starts from), the region/currency/comparability
+/// gates, the future-stamp refusal and the
 /// "each canonical game once, Steam-less included" rule;</item>
 /// <item>with <c>ToQueryString()</c> against a real <see cref="AppDbContext"/> on the Npgsql provider with a
 /// dummy connection string, which proves the productions provider translates the shape (no connection is
@@ -142,11 +143,11 @@ internal static class CatalogFreshnessChecks
 
     private static void WindowAndStatusTokens()
     {
-        // The UI contract states this number, so it is a constant and not the configurable notifier window.
-        CheckEqual(72, CatalogFreshness.Hours, "the freshness window is 72 hours");
-        CheckEqual(TimeSpan.FromHours(72), CatalogFreshness.Window, "the window is three days");
+        // One documented window, and it is the same 24 h every provider section starts from (spec S4).
+        CheckEqual(24, CatalogFreshness.Hours, "the freshness window is 24 hours");
+        CheckEqual(TimeSpan.FromHours(24), CatalogFreshness.Window, "the window is one day");
         CheckEqual(
-            Now.AddHours(-72),
+            Now.AddHours(-24),
             CatalogFreshness.Cutoff(Now),
             "the cutoff is asOfUtc minus the window");
 
@@ -201,12 +202,12 @@ internal static class CatalogFreshnessChecks
 
         CheckEqual(
             CatalogFreshnessStatus.Recent,
-            CatalogFreshnessStatus.Classify(Now.AddHours(-72), Now),
-            "a price exactly 72h old is still inside the window (boundary is inclusive)");
+            CatalogFreshnessStatus.Classify(Now.AddHours(-24), Now),
+            "a price exactly 24h old is still inside the window (boundary is inclusive)");
 
         CheckEqual(
             CatalogFreshnessStatus.Stale,
-            CatalogFreshnessStatus.Classify(Now.AddHours(-72).AddSeconds(-1), Now),
+            CatalogFreshnessStatus.Classify(Now.AddHours(-24).AddSeconds(-1), Now),
             "a price one second past the window is stale");
 
         CheckEqual(
@@ -738,7 +739,7 @@ internal static class CatalogFreshnessChecks
     /// </summary>
     /// <summary>
     /// The Steam direct snapshot is coverage and therefore has to be refreshable. A game whose only price is a
-    /// Steam price older than 72 h must be a candidate even when every external provider answered an hour ago —
+    /// Steam price older than 24 h must be a candidate even when every external provider answered an hour ago —
     /// otherwise "clean up the pending prices" would quietly mean "clean up the external ones", which is not
     /// what the operator asked for.
     /// </summary>
@@ -1101,7 +1102,7 @@ internal static class CatalogFreshnessChecks
             Check(root.TryGetProperty(key, out _), $"the freshness envelope keeps '{key}'");
         }
 
-        CheckEqual(72, root.GetProperty("freshnessHours").GetInt32(), "the envelope states the 72-hour window");
+        CheckEqual(24, root.GetProperty("freshnessHours").GetInt32(), "the envelope states the 24-hour window");
         CheckEqual(31, root.GetProperty("total").GetInt32(), "total is the selected filter's total");
 
         // Additive and outside the counters: wishlist entries no exact identity could attribute to a game.
@@ -1576,7 +1577,7 @@ internal static class CatalogFreshnessChecks
         public Task<SteamStalePriceRefresh> RefreshStalePricesAsync(
             int appId,
             CancellationToken cancellationToken,
-            int ageHours = GameRefreshPolicy.StalePriceBatchHours)
+            int? ageHours = null)
         {
             Calls.Add(appId);
 
@@ -1626,7 +1627,7 @@ internal static class CatalogFreshnessChecks
             throw new NotSupportedException("the price pass never loads Steam-only details");
 
         public Task<SteamGameDetails?> RefreshProvidersAsync(int appId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("the price pass uses its own 72 h entry point");
+            throw new NotSupportedException("the price pass uses its own batch entry point");
 
         public Task<IReadOnlyList<SteamSearchResult>> GetSuggestionsAsync(
             string? query,

@@ -10,7 +10,7 @@ namespace Deals.BusinessLogic.Services;
 /// Steam wishlist client. Everything about the payload is treated as untrusted: the outcome is always a
 /// typed status, and odd data degrades instead of throwing.
 /// </summary>
-public sealed class SteamWishlistClient(HttpClient httpClient) : ISteamWishlistClient
+public sealed class SteamWishlistClient(HttpClient httpClient, SteamRequestGovernor governor) : ISteamWishlistClient
 {
     private const string WishlistPath = "IWishlistService/GetWishlist/v1?steamid=";
     private const string ResultHeader = "x-eresult";
@@ -37,7 +37,7 @@ public sealed class SteamWishlistClient(HttpClient httpClient) : ISteamWishlistC
         // The steamid travels in the query string because that is the only supported location. The URL is
         // never logged nor echoed into an exception message.
         var path = $"{WishlistPath}{Uri.EscapeDataString(steamId64)}";
-        using var response = await httpClient.GetAsync(path, cancellationToken);
+        using var response = await GetAsync(path, cancellationToken);
         var eResult = ReadEResult(response);
 
         if (response.StatusCode == HttpStatusCode.TooManyRequests || eResult is ResultRateLimited or ResultBanned)
@@ -63,6 +63,20 @@ public sealed class SteamWishlistClient(HttpClient httpClient) : ISteamWishlistC
         }
 
         return await ParseResponseAsync(response, eResult == ResultOk, cancellationToken);
+    }
+
+    /// <summary>
+    /// One HTTP attempt, framed by the Steam governor the store front also uses: Valve publishes no quota for
+    /// either host, so both draw from one budget. The response is reported back so a 429 becomes a cooldown;
+    /// the reclassification below (status, x-eresult) is unchanged and still decides the typed outcome.
+    /// </summary>
+    private async Task<HttpResponseMessage> GetAsync(string path, CancellationToken cancellationToken)
+    {
+        using var lease = await governor.AcquireAsync(cancellationToken);
+
+        var response = await httpClient.GetAsync(path, cancellationToken);
+        governor.ObserveResponse(response);
+        return response;
     }
 
     private static async Task<SteamWishlistResult> ParseResponseAsync(

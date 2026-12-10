@@ -14,7 +14,7 @@ namespace Deals.API.Services.Jobs;
 /// governors (one admission per HTTP attempt). The dispatcher takes this job's own advisory lock, preventing
 /// concurrent runs of this same job across instances; different jobs have separate locks.
 ///
-/// The window is the run's own <c>ageHours</c> option (spec S2/S3) — 1..720, default 72 — and it is the single number
+/// The window is the run's own <c>ageHours</c> option (spec S2/S3) — 1..720, default 24 — and it is the single number
 /// the pass uses for the bucket, the gates, the selection, the measurement and the remaining count. The record
 /// repeats it, together with the split between games whose price is merely old and games with no price at all, so a
 /// history entry can never be read as if it had used the monitor's fixed 72 h.
@@ -81,7 +81,7 @@ public sealed class CatalogPriceRefreshJobExecutor(
         diagnostics?.Activate();
 
         // The chosen window travels as an argument, not as configuration: this job never reads a TTL, so it cannot
-        // inherit the 7-day provider window and it is not pinned to a fixed 72 h either.
+        // inherit the 7-day offer-cache window and it is not pinned to a fixed 24 h either.
         var ageHours = options.AgeHours;
         var outcome = await refreshService.RefreshPendingAsync(requestedByUserId, cancellationToken, ageHours);
 

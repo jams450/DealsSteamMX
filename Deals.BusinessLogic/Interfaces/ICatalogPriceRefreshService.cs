@@ -20,7 +20,7 @@ public interface ICatalogPriceRefreshService
     /// </param>
     /// <param name="ageHours">
     /// The window the requester chose (spec S2/S3): a price older than this many hours is pending, and so is a game
-    /// with no price at all. Bounded by <see cref="CatalogPriceRefreshLimits"/> (1..720, default 72) and used for the
+    /// with no price at all. Bounded by <see cref="CatalogPriceRefreshLimits"/> (1..720, default 24) and used for the
     /// bucket, the provider gates, the selection, the measurement and the remaining count. It is a parameter and never
     /// a configuration read, and an out-of-range value throws before any provider call.
     /// </param>
