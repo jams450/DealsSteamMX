@@ -60,7 +60,7 @@ type FilterCopy = {
 };
 
 // Prosa (encabezados y estados vacíos) frente a la etiqueta corta del distintivo. Las horas son las que el
-// servidor usó para clasificar; hasta la primera respuesta se usa el valor del contrato (72 h), nunca la TTL de
+// servidor usó para clasificar; hasta la primera respuesta se usa el valor del contrato (24 h), nunca la TTL de
 // proveedor de una semana.
 function windowPhrase(hours: number): string {
   return `${hours} h o menos`;

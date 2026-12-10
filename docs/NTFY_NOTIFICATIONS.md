@@ -53,8 +53,16 @@ No son comparables y no disparan:
 - precio MXN nulo, cero, negativo o por encima de `MaxPriceMinor` (dato corrupto);
 - `pricing_type = 'unconverted'` (un monto sin convertir no es un precio MXN);
 - filas de **Epic** gratis o con precio original dudoso (`S5: epic pendiente`);
-- snapshots fuera de la ventana de frescura (`Ntfy__MaxSnapshotAgeHours`, 72 h por defecto) o con fecha
+- snapshots fuera de la ventana de frescura (`Ntfy__MaxSnapshotAgeHours`, 24 h por defecto) o con fecha
   futura.
+
+`Ntfy__MaxSnapshotAgeHours` y la ventana de frescura de precios por proveedor (`ITAD__FreshnessHours`,
+`GgDeals__FreshnessHours`, `Epic__FreshnessHours`, `Microsoft__FreshnessHours`, `Steam__FreshnessHours`)
+comparten el valor por defecto de 24 h, pero son dos perillas distintas y siguen siendo independientes:
+`MaxSnapshotAgeHours` decide **qué snapshots guardados pueden convertirse en aviso**, mientras que la ventana
+por proveedor decide **qué precio cuenta como reciente** en el monitor y en la lista de deseos. El notificador
+no lee `*__FreshnessHours`, así que alargar la ventana de un proveedor no alarga la vida de un aviso, y bajar
+`MaxSnapshotAgeHours` no vuelve «antiguo» un precio del monitor. Están alineadas de fábrica, no acopladas.
 
 ## 4. Deduplicación y reintentos
 
@@ -98,12 +106,15 @@ Ntfy__BaseUrl=https://ntfy.amitzi.xyz/
 Ntfy__Topic=Deals
 Ntfy__AuthToken=SET_NTFY_AUTH_TOKEN
 # Opcionales (defaults en código): PollSeconds=900, StartupDelaySeconds=60, RequestTimeoutSeconds=10,
-# MaxSnapshotAgeHours=72, MinViableDiscountPercent=50, DispatchBatchSize=20, MaxAttempts=5,
+# MaxSnapshotAgeHours=24, MinViableDiscountPercent=50, DispatchBatchSize=20, MaxAttempts=5,
 # RetryBaseSeconds=60, RetryMaxSeconds=3600, MinSecondsBetweenSends=1
 ```
 
 Con `Enabled=false` el job sale al arrancar, la validación de opciones es condicional y no se inserta ni
 se envía nada.
+
+`MaxSnapshotAgeHours` vale 24 h por defecto, el mismo número que la ventana de frescura por proveedor: es una
+alineación de fábrica, no un acoplamiento (§3).
 
 ## 8. Verificación
 

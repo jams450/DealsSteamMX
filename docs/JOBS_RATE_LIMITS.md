@@ -1,24 +1,72 @@
 # Jobs outbound budgets
 
-Configuration section: `JobBudgets` in `appsettings.json` or environment variables using the standard double-underscore form.
+Configuration: `JobBudgets` for retention, plus one section per price provider (`ITAD`, `GgDeals`, `Epic`, `Microsoft`, `Steam`), in `appsettings.json` or environment variables using the standard double-underscore form.
+
+Retention:
 
 | Setting | Default | Unit |
 |---|---:|---|
 | `JobBudgets__RetentionDays` | `1` | completed-run retention days |
 | `JobBudgets__PurgeBatchSize` | `500` | rows per purge batch |
-| `JobBudgets__Itad__RequestsPerFiveMinutes` | `900` | ITAD HTTP requests / 5 minutes |
-| `JobBudgets__Itad__MaxBurst` | `25` | requests admitted in one burst |
-| `JobBudgets__Itad__MinDelayMilliseconds` | `200` | minimum delay between requests |
-| `JobBudgets__GgDeals__RecordsPerMinute` | `90` | requested Steam IDs / minute |
-| `JobBudgets__GgDeals__RecordsPerHour` | `900` | requested Steam IDs / hour |
-| `JobBudgets__GgDeals__MaxBurstRecords` | `90` | records admitted in one request (maximum `100`, matching the client hard limit) |
-| `JobBudgets__GgDeals__MinDelayMilliseconds` | `200` | minimum delay between requests |
 
-Defaults leave a 10% margin below the verified provider quotas: ITAD 1000 requests/300 seconds, and GG.deals 100 records/minute plus 1000 records/hour. `MaxBurstRecords` may be configured up to the client's hard limit of `100`, but validation also keeps it at or below the configured minute and hour budgets. These are local safety budgets, not claims about provider behavior.
+Provider budgets (each one belongs to its provider section, next to that provider's credentials and base URL):
+
+| Setting | Default | Unit |
+|---|---:|---|
+| `ITAD__RateLimit` | `180` | ITAD HTTP requests / minute |
+| `ITAD__RateLimitPerHour` | `10800` | ITAD HTTP requests / hour |
+| `ITAD__RateLimitBurst` | `25` | requests admitted back to back |
+| `ITAD__MinDelayMilliseconds` | `200` | minimum delay between requests |
+| `GgDeals__RateLimit` | `90` | requested Steam IDs / minute |
+| `GgDeals__RateLimitPerHour` | `900` | requested Steam IDs / hour |
+| `GgDeals__RateLimitBurst` | `90` | records admitted back to back (maximum `100`, matching the client hard limit) |
+| `GgDeals__MinDelayMilliseconds` | `200` | minimum delay between requests |
+| `Epic__RateLimit` | `30` | Epic HTTP requests / minute |
+| `Epic__RateLimitPerHour` | `600` | Epic HTTP requests / hour |
+| `Epic__MinDelayMilliseconds` | `1000` | minimum delay between requests |
+| `Microsoft__RateLimit` | `30` | Microsoft HTTP requests / minute |
+| `Microsoft__RateLimitPerHour` | `600` | Microsoft HTTP requests / hour |
+| `Microsoft__MinDelayMilliseconds` | `1000` | minimum delay between requests |
+| `Steam__RateLimit` | `60` | Steam HTTP requests / minute |
+| `Steam__RateLimitPerHour` | `600` | Steam HTTP requests / hour |
+| `Steam__MinDelayMilliseconds` | `500` | minimum delay between requests |
+
+Defaults leave a 10% margin below the verified provider quotas: ITAD 1000 requests/300 seconds (read here per minute: `180`/minute is the same sustained `900` in five minutes), and GG.deals 100 records/minute plus 1000 records/hour. The unit is one HTTP request, except in `GgDeals`, where it is one requested Steam app id — a single call carries up to 100 ids. `GgDeals__RateLimitBurst` may be configured up to the client's hard limit of `100`, and validation keeps it at or below `GgDeals__RateLimit`; `ITAD__RateLimitBurst` must be positive and no larger than `ITAD__RateLimit`. Only those two providers have a burst window. These are local safety budgets, not claims about provider behavior.
+
+Each provider section also carries `FreshnessHours` (`ITAD`, `GgDeals`, `Epic`, `Microsoft`, `Steam`; default `24`, accepted range `1..720`). It is a freshness window, not a rate limit: it decides whether a stored price from that provider still counts as fresh. It is documented with the rest of the configuration in `AGENTS.md`.
 
 `GgDealsClient` emits structured rate-limit telemetry with provider name, requested record count, and the provider's `x-ratelimit-limit`, `x-ratelimit-remaining`, and `x-ratelimit-reset` values. It never logs API keys, request URLs, or response payloads.
 
 The daily purge deletes only finished `job_runs` older than `RetentionDays`, in bounded batches. Rows with status `running` are never deleted. Database migrations are not applied by this unit.
+
+## Bundles are configured separately from prices
+
+Bundle sweeps have their own sections and their own schedules. They are neither a provider rate limit nor a
+freshness window, and nothing in the tables above changes when they run:
+
+| Section | Setting | Default | Meaning |
+|---|---|---:|---|
+| `GlobalBundles` | `Enabled` | `true` | ITAD bundle sweep (`bundles/v1`) |
+| `GlobalBundles` | `RefreshHours` | `12` | hours between scheduled sweeps |
+| `GgDealsBundles` | `Enabled` | `false` | gg.deals active-bundle sweep (`bundles/active/`) |
+| `GgDealsBundles` | `RefreshHours` | `24` | hours between scheduled sweeps |
+| `GlobalDeals` | `Enabled` | `false` | ITAD global deals feed (`deals/v2`) |
+| `GlobalDeals` | `RefreshHours` | `24` | hours between scheduled sweeps |
+
+Each section also carries its own page, jitter and startup switches (`PageSize`/`MaxPages`, `JitterMinutes`,
+`StartupDelaySeconds`, `MinHoursBetweenRuns`, plus `CursorValidityMinutes` in `GgDealsBundles` and
+`MinDiscountPercent` in `GlobalDeals`).
+
+Consequences worth knowing, because wiring a bundle into the price limits looks reasonable and is not:
+
+- A bundle pass only spends the ITAD/gg.deals calls it makes under those two governors. It never touches the
+  `Epic`, `Microsoft` or `Steam` budgets, and its `RefreshHours` is a schedule, not a quota: raising
+  `ITAD__RateLimit` does not make a sweep more frequent, and lowering it does not change the schedule.
+- A bundle pass never writes into `game_offers`. Bundle rows live in `external_bundles` and
+  `external_bundle_games`, so they never enter the per-provider freshness gate (`*__FreshnessHours`), the
+  wishlist badges or any savings math.
+- The 72-hour bundle-expiry alert window (`BundleAlertPolicy`, `docs/2026-10-22_BUNDLE_ALERTS.md`) is a
+  separate rule. It is not the price freshness window, which is now 24 hours.
 
 ## Manual runs (admin Jobs page)
 

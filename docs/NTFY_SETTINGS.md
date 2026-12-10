@@ -14,7 +14,7 @@ Ntfy__AuthToken=SET_NTFY_AUTH_TOKEN
 Ntfy__PollSeconds=900
 Ntfy__StartupDelaySeconds=60
 Ntfy__RequestTimeoutSeconds=10
-Ntfy__MaxSnapshotAgeHours=72
+Ntfy__MaxSnapshotAgeHours=24
 Ntfy__MinViableDiscountPercent=50
 Ntfy__DispatchBatchSize=20
 Ntfy__MaxAttempts=5
@@ -24,6 +24,8 @@ Ntfy__MinSecondsBetweenSends=1
 ```
 
 `AuthToken` contiene solo el token, sin el prefijo `Bearer`. El cliente añade ese prefijo. Nunca guardar el token real en este archivo, logs, commits ni mensajes.
+
+`Ntfy__MaxSnapshotAgeHours=24` es el default y coincide con la ventana de frescura de precios por proveedor (`ITAD__FreshnessHours`, `GgDeals__FreshnessHours`, `Epic__FreshnessHours`, `Microsoft__FreshnessHours`, `Steam__FreshnessHours`, también 24 h). Son perillas separadas: esta decide qué snapshots guardados pueden convertirse en aviso; la de cada proveedor, qué precio cuenta como reciente. Cambiar una no cambia la otra.
 
 ## Uso en Docker Compose
 

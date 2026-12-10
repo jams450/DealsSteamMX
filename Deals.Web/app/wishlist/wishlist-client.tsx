@@ -266,7 +266,7 @@ function itemScore(item: WishlistItem, bestMinor: number | null, minViableDiscou
 // Reloj de la página. Arranca en `null` —el HTML del servidor y la primera hidratación dicen «todavía sin
 // reloj», así que coinciden en vez de calcular dos «ahora» distintos— y toma la primera muestra en un efecto,
 // ya en el cliente. Se vuelve a muestrear cada minuto para que una fecha futura pueda volverse pasada y para
-// que el borde de las 72 h se cruce con el reloj y no con una recarga.
+// que el borde de las 24 h se cruce con el reloj y no con una recarga.
 //
 // Es uno solo por lista: se crea aquí y baja como prop a cada tarjeta, así que no hay un temporizador por fila.
 // Un «ahora» calculado al cargar el módulo no serviría: el proceso del servidor vive entre peticiones y el

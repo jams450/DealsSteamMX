@@ -38,10 +38,11 @@ export const CATALOG_FRESHNESS_PAGE_SIZE_MAX = 50;
 export const CATALOG_FRESHNESS_PAGE_MAX = 1_000_000;
 export const MAX_CATALOG_FRESHNESS_ITEMS = CATALOG_FRESHNESS_PAGE_SIZE_MAX;
 
-// Ventana de actualización del contrato (S6: 72 h, nunca la TTL de proveedor de 7 días). Es solo el valor por
-// defecto: el número que se pinta es el que el servidor informó en `freshnessHours`, porque es el que usó
-// para clasificar las filas.
-export const CATALOG_FRESHNESS_HOURS = 72;
+// Ventana de actualización del contrato: 24 h (S4), nunca la TTL de proveedor de 7 días. Es SOLO el valor de
+// respaldo de la primera pintura: el número que se pinta es el que el servidor informó en `freshnessHours`,
+// porque el servidor configura la ventana por proveedor (`<Proveedor>__FreshnessHours`) y es la que usó para
+// clasificar las filas. Si el servidor dice otra cosa, manda el servidor.
+export const CATALOG_FRESHNESS_HOURS = 24;
 
 // Tipos de precio del ganador. `fx_estimate` es una CONVERSIÓN, así que su monto se pinta con «≈»;
 // `regional` es el precio de la tienda en MXN y se pinta exacto. Un tipo ausente o ilegible queda DESCONOCIDO
@@ -151,7 +152,7 @@ export function isCatalogFreshnessFilter(value: unknown): value is CatalogFreshn
 }
 
 // Etiqueta corta del estado de un juego. El número de horas es el que el servidor informó, así que una ventana
-// distinta de 72 se lee con su propio número («≤48 h»). Es la misma etiqueta de las pestañas de filtro: el
+// distinta de 24 se lee con su propio número («≤48 h»). Es la misma etiqueta de las pestañas de filtro: el
 // distintivo de una tarjeta y el botón que la selecciona dicen exactamente lo mismo.
 export function freshnessShortStatusLabel(status: CatalogFreshnessStatus, hours: number): string {
   switch (status) {

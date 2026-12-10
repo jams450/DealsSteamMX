@@ -11,27 +11,27 @@ import {
 } from "./wishlist-observed-at.ts";
 
 // El distintivo mide la antigüedad del precio observado contra el reloj, así que el «ahora» se inyecta:
-// sin eso el borde de las 72 h no se puede fijar y la prueba caduca cada vez que pasa una hora.
+// sin eso el borde de las 24 h no se puede fijar y la prueba caduca cada vez que pasa una hora.
 const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-18T12:00:00Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
-test("las etiquetas son ≤72 h, +72 h y Fecha desconocida", () => {
-  assert.equal(OBSERVED_AT_FRESH_HOURS, 72);
-  assert.equal(observedAtLabel("recent", 72), "≤72 h");
-  assert.equal(observedAtLabel("stale", 72), "+72 h");
+test("las etiquetas son ≤24 h, +24 h y Fecha desconocida", () => {
+  assert.equal(OBSERVED_AT_FRESH_HOURS, 24);
+  assert.equal(observedAtLabel("recent", 24), "≤24 h");
+  assert.equal(observedAtLabel("stale", 24), "+24 h");
   assert.equal(observedAtLabel("unknown", 72), "Fecha desconocida");
   // Misma forma que los sellos de proveedor: el número sale del parámetro, no de una constante escondida.
   assert.equal(observedAtLabel("recent", 48), "≤48 h");
   assert.equal(observedAtLabel("stale", 48), "+48 h");
-  assert.equal(observedAtBadge(ago(70 * HOUR_MS), NOW)?.label, "≤72 h");
+  assert.equal(observedAtBadge(ago(20 * HOUR_MS), NOW)?.label, "≤24 h");
 });
 
-test("el borde exacto de 72 h sigue siendo reciente y un milisegundo más ya es antiguo", () => {
-  assert.equal(observedAtStatus(ago(72 * HOUR_MS), NOW), "recent");
-  assert.equal(observedAtStatus(ago(72 * HOUR_MS + 1), NOW), "stale");
-  assert.equal(observedAtBadge(ago(72 * HOUR_MS), NOW)?.label, "≤72 h");
-  assert.equal(observedAtBadge(ago(72 * HOUR_MS + 1), NOW)?.label, "+72 h");
+test("el borde exacto de 24 h sigue siendo reciente y un milisegundo más ya es antiguo", () => {
+  assert.equal(observedAtStatus(ago(24 * HOUR_MS), NOW), "recent");
+  assert.equal(observedAtStatus(ago(24 * HOUR_MS + 1), NOW), "stale");
+  assert.equal(observedAtBadge(ago(24 * HOUR_MS), NOW)?.label, "≤24 h");
+  assert.equal(observedAtBadge(ago(24 * HOUR_MS + 1), NOW)?.label, "+24 h");
   // Un instante idéntico al «ahora» tiene edad 0: no es futuro y no es desconocido.
   assert.equal(observedAtStatus(ago(0), NOW), "recent");
   assert.equal(observedAtStatus(ago(1), NOW), "recent");
@@ -89,21 +89,21 @@ test("sin reloj montado no hay distintivo: el servidor y la primera hidratación
   assert.equal(observedAtBadge("2026-10-18T11:00:00Z", Number.POSITIVE_INFINITY), null);
 });
 
-test("un reloj que avanza convierte una fecha futura en pasada y cruza el borde de 72 h", () => {
+test("un reloj que avanza convierte una fecha futura en pasada y cruza el borde de 24 h", () => {
   const observed = "2026-10-18T12:00:00Z";
 
   // Con el reloj antes del instante la fecha está en el futuro: desconocida, no reciente.
   assert.equal(observedAtBadge(observed, Date.parse("2026-10-18T11:00:00Z"))?.label, "Fecha desconocida");
   // En cuanto el reloj pasa el instante, el mismo dato se vuelve legible sin cambiar el precio.
-  assert.equal(observedAtBadge(observed, Date.parse("2026-10-18T12:01:00Z"))?.label, "≤72 h");
-  // Y con el mismo dato, 72 h después del instante exacto, el distintivo cruza el borde solo.
-  assert.equal(observedAtBadge(observed, Date.parse("2026-10-21T12:00:00Z"))?.label, "≤72 h");
-  assert.equal(observedAtBadge(observed, Date.parse("2026-10-21T12:00:01Z"))?.label, "+72 h");
+  assert.equal(observedAtBadge(observed, Date.parse("2026-10-18T12:01:00Z"))?.label, "≤24 h");
+  // Y con el mismo dato, 24 h después del instante exacto, el distintivo cruza el borde solo.
+  assert.equal(observedAtBadge(observed, Date.parse("2026-10-19T12:00:00Z"))?.label, "≤24 h");
+  assert.equal(observedAtBadge(observed, Date.parse("2026-10-19T12:00:01Z"))?.label, "+24 h");
 });
 
 test("el reloj de la página se muestrea cada minuto, no una vez por carga", () => {
   assert.equal(OBSERVED_AT_CLOCK_TICK_MS, 60_000);
-  // Un minuto es muy inferior a la ventana: el borde de las 72 h se cruza con el reloj, no con una recarga.
+  // Un minuto es muy inferior a la ventana: el borde de las 24 h se cruza con el reloj, no con una recarga.
   assert.ok(OBSERVED_AT_CLOCK_TICK_MS < OBSERVED_AT_FRESH_HOURS * HOUR_MS);
 
   assert.equal(advanceObservedAtClock(null, 1_000), 1_000);

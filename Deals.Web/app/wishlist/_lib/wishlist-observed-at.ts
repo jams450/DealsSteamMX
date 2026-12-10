@@ -6,12 +6,13 @@
 // existe —solo falta cuándo se leyó— y decir «Sin precio» junto a un importe sería mentir sobre la fila.
 // El borde también es distinto: esa ventana la fija el servidor, esta mide el reloj del cliente.
 
-// Ventana del distintivo: un precio leído hace 72 h o menos sigue siendo reciente. Mismo número que la
-// ventana del catálogo (S6), pero se pasa como parámetro para que el panel y la etiqueta no se desalineen.
-export const OBSERVED_AT_FRESH_HOURS = 72;
+// Ventana del distintivo: un precio leído hace 24 h o menos sigue siendo reciente. Mismo número que la
+// ventana del catálogo (S4) y que el `FreshnessHours` por proveedor del servidor, pero se pasa como parámetro
+// para que el panel y la etiqueta no se desalineen.
+export const OBSERVED_AT_FRESH_HOURS = 24;
 
 // Periodo con el que la página vuelve a leer el reloj. Un minuto es muy inferior a la ventana: así una fecha
-// futura se vuelve pasada y el borde de las 72 h se cruza con el reloj, no con una recarga.
+// futura se vuelve pasada y el borde de las 24 h se cruza con el reloj, no con una recarga.
 export const OBSERVED_AT_CLOCK_TICK_MS = 60_000;
 
 const HOUR_MS = 3_600_000;
@@ -20,7 +21,7 @@ export type ObservedAtStatus = "recent" | "stale" | "unknown";
 
 export interface ObservedAtBadge {
   readonly status: ObservedAtStatus;
-  // Texto corto del distintivo: «≤72 h», «+72 h» o «Fecha desconocida».
+  // Texto corto del distintivo: «≤24 h», «+24 h» o «Fecha desconocida».
   readonly label: string;
   // Instante normalizado a UTC (`toISOString`), o null cuando la fecha falta o no es utilizable.
   readonly observedAt: string | null;
@@ -46,7 +47,7 @@ function toObservedAtMs(value: unknown): number | null {
   return parsed;
 }
 
-// Reciente si la edad es de 72 h o menos (el borde exacto incluido), antiguo si es mayor y desconocida si no
+// Reciente si la edad es de 24 h o menos (el borde exacto incluido), antiguo si es mayor y desconocida si no
 // hay fecha o si la fecha está en el futuro — un reloj adelantado no convierte un precio en recién leído.
 export function observedAtStatus(
   observedAt: unknown,
@@ -98,7 +99,7 @@ export function observedAtBadge(
 }
 
 // Siguiente valor del reloj de la página. Nunca retrocede ni acepta una muestra inválida: una suspensión del
-// equipo o un ajuste del reloj del sistema no deben rejuvenecer un precio hasta volver a decir «≤72 h».
+// equipo o un ajuste del reloj del sistema no deben rejuvenecer un precio hasta volver a decir «≤24 h».
 export function advanceObservedAtClock(current: number | null, sample: unknown): number | null {
   if (typeof sample !== "number" || !Number.isFinite(sample) || sample < 0) return current;
   if (current !== null && sample < current) return current;

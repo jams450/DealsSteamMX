@@ -138,7 +138,40 @@ Database__CommandTimeoutSeconds  # optional, default 60; 0 means no timeout (the
 Cors__AllowedOrigins           # array or comma string; fallback http://localhost:3000
 Proxy__TrustForwardedHeaders   # optional, default false: trust X-Forwarded-* only from a declared chain
 Proxy__KnownProxies            # comma string of exact proxy IPs; required when TrustForwardedHeaders is true
+ITAD__RateLimit                # HTTP requests/minute; default 180
+ITAD__RateLimitPerHour         # default 10800 (same sustained rate as RateLimit)
+ITAD__RateLimitBurst           # default 25; positive and never larger than RateLimit
+ITAD__MinDelayMilliseconds     # default 200
+ITAD__FreshnessHours           # default 24; accepted 1..720, anything else throws at startup
+GgDeals__RateLimit             # requested Steam app ids/minute — the unit is an app id, not an HTTP request; default 90
+GgDeals__RateLimitPerHour      # default 900
+GgDeals__RateLimitBurst        # default 90; never larger than RateLimit nor than the client's 100-id call
+GgDeals__MinDelayMilliseconds  # default 200
+GgDeals__FreshnessHours        # default 24; accepted 1..720
+Epic__RateLimit                # default 30
+Epic__RateLimitPerHour         # default 600
+Epic__MinDelayMilliseconds     # default 1000
+Epic__FreshnessHours           # default 24; accepted 1..720
+Microsoft__RateLimit           # default 30
+Microsoft__RateLimitPerHour    # default 600
+Microsoft__MinDelayMilliseconds # default 1000
+Microsoft__FreshnessHours      # default 24; accepted 1..720
+Steam__RateLimit               # default 60
+Steam__RateLimitPerHour        # default 600
+Steam__MinDelayMilliseconds    # default 500
+Steam__FreshnessHours          # default 24; accepted 1..720
+JobBudgets__RetentionDays      # default 1; completed-run retention days
+JobBudgets__PurgeBatchSize     # default 500; rows per purge batch
+GlobalBundles__Enabled         # default true; ITAD bundle sweep (bundles/v1)
+GlobalBundles__RefreshHours    # default 12; hours between scheduled sweeps
+GgDealsBundles__Enabled        # default false; gg.deals active-bundle sweep (bundles/active/)
+GgDealsBundles__RefreshHours   # default 24
+GlobalDeals__Enabled           # default false; ITAD global deals feed (deals/v2)
+GlobalDeals__RefreshHours      # default 24
 ```
+Each provider carries its own budget in its own section (`ITAD`, `GgDeals`, `Epic`, `Microsoft`, `Steam`), so a provider's pace, credentials and base URL are read from one place and cannot disagree: `ITAD__RateLimit` belongs next to `ITAD__ApiKey`. These are **local safety policies, not verified external quotas** — the pace this deployment chooses to keep, not a limit the provider publishes or promises. The unit of `RateLimit` and `RateLimitPerHour` is one HTTP request per minute/hour, except in `GgDeals` where it is one requested Steam app id (one call carries up to 100 ids). `FreshnessHours` is the per-provider window in hours (default 24, accepted 1..720, refused at startup outside that range): it is how long a stored price from that provider still counts as fresh. `JobBudgets` now holds only `RetentionDays` and `PurgeBatchSize`; the old `JobBudgets__Itad__*` and `JobBudgets__GgDeals__*` keys are no longer read. The notifier's `Ntfy__MaxSnapshotAgeHours` is a different knob with the same 24 h default: it decides which snapshots may become alerts, and changing one window never changes the other.
+
+Bundles are configured separately from prices. `GlobalBundles` (`Enabled`, `RefreshHours`), `GgDealsBundles` (`Enabled`, `RefreshHours`) and `GlobalDeals` (`Enabled`, `RefreshHours`) each keep their own section and their own schedule, next to their own page, jitter and startup switches (`PageSize`/`MaxPages`, `JitterMinutes`, `StartupDelaySeconds`, `MinHoursBetweenRuns`, plus `CursorValidityMinutes` in `GgDealsBundles` and `MinDiscountPercent` in `GlobalDeals`). `RefreshHours` is a schedule, not a provider rate limit and not a freshness window: changing `ITAD__RateLimit` or `ITAD__FreshnessHours` does not move a bundle sweep, and changing a bundle section does not change how a price is paced or how long it counts as fresh. A bundle pass only spends the ITAD/gg.deals calls it makes under those two governors — it never touches the Epic, Microsoft or Steam budgets — and it never writes into `game_offers`, so bundle data enters neither the per-provider freshness gate nor any savings math. The bundle-expiry alert window of 72 hours (`BundleAlertPolicy`, `docs/2026-10-22_BUNDLE_ALERTS.md`) is a separate rule and is not the price freshness window, which is now 24 hours.
 Frontend:
 ```
 API_BASE_URL                   # default http://localhost:5181
