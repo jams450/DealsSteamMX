@@ -60,4 +60,15 @@ Specs quote the requester's own strings. No requirement is added that they did n
 
 **L12** (process lesson from this session): never serialize `dotnet build` with `flock`. The Roslyn compiler server inherits the lock file descriptor and keeps the lock held after the command exits, so every later build waits forever. Both backend workers deadlocked that way. Use `-p:UseSharedCompilation=false -nodeReuse:false` instead.
 
+**L13** (commit map on `feat/provider-limits-and-freshness`):
+
+| Commit | Holds | Tasks |
+| --- | --- | --- |
+| `b8b5abd` docs(odd) | this document | — |
+| `0b0021b` feat(pricing) | options, governors, Steam clients, freshness settings, gates, notifier default, backend checks | T1, T2, T3, T4, T5 |
+| `73cf7aa` feat(web) | badge, panel, fallback constants, AGENTS.md, jobs/notifier docs | T6, T7 |
+| `11b0300` chore(compose) | the 108-variable api environment | — |
+
+**Slice boundary, recorded as required**: `0b0021b` is ~800 authored lines, above the ~400-line review slice. It cannot be split without leaving a commit that does not compile: moving the budgets out of `JobBudgetOptions` breaks `ServiceCollectionExtensions` in the same edit that registers the new governors, and that same file also registers `ProviderFreshnessSettings`. A path-based split therefore produces a non-building intermediate. If this is ever published, the delivery shape should be chained review slices over that single commit, not a rewrite of it.
+
 **L6** (state after T1, already implemented by the parent — do not redo it): every provider section now carries `RateLimit` (per minute), `RateLimitPerHour`, `MinDelayMilliseconds` and `FreshnessHours`; ITAD and GgDeals additionally carry `RateLimitBurst`. Defaults preserve today's effective values: `ITAD` 180/10800/burst 25/delay 200, `GgDeals` 90/900/burst 90/delay 200, `Epic` 30/600/delay 1000, `Microsoft` 30/600/delay 1000, `Steam` 60/600/delay 500, all `FreshnessHours` 24. `JobBudgetOptions` now holds only `RetentionDays` and `PurgeBatchSize`, and `ItadRequestGovernor` takes requests per minute instead of per five minutes. `SteamRequestGovernor` exists and is registered as a singleton. `dotnet build Deals.sln` is green. The per-provider `FreshnessHours` values are **not yet read by any gate** — that is T3.
