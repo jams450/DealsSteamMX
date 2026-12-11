@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Deals.API;
+using Deals.BusinessLogic.Interfaces;
 using Deals.BusinessLogic.Services;
 
 internal static class GovernorChecks
@@ -28,6 +29,19 @@ internal static class GovernorChecks
         Check(new ItadOptions().RateLimitBurst <= new ItadOptions().RateLimit &&
               new GgDealsOptions().RateLimitBurst <= new GgDealsOptions().RateLimit,
             "ITAD and GgDeals bursts stay within their own rate limit");
+        // ITAD's hour window has to be a real budget, not a documented one (the defect this pins): with the minute
+        // window wide open (1000/min) and only two admissions per hour, the third attempt must wait. Before
+        // ITAD:RateLimitPerHour reached the governor the hour window did not exist, so that third attempt was
+        // admitted immediately.
+        using var hourlyItad = new ItadRequestGovernor(
+            requestsPerMinute: 1000, requestsPerHour: 2, maxBurst: 1000, minDelayMilliseconds: 0);
+        using (await hourlyItad.AcquireAsync(ItadRequestPriority.Interactive, default)) { }
+        using (await hourlyItad.AcquireAsync(ItadRequestPriority.Background, default)) { }
+        using var hourCancel = new CancellationTokenSource(40);
+        var hourBlocked = hourlyItad.AcquireAsync(ItadRequestPriority.Interactive, hourCancel.Token).AsTask();
+        Check(!hourBlocked.IsCompleted,
+            "ITAD hour window binds: the third admission waits although the minute window allows 1000");
+        await Cancelled(hourBlocked);
 
         using var epic = new EpicRequestGovernor(30, 600, 0);
         using var ms = new MicrosoftRequestGovernor(30, 600, 0);
@@ -121,7 +135,7 @@ internal static class GovernorChecks
         cooldown.ObserveResponse(ok);
         using var finalTimeout = new CancellationTokenSource(1000);
         using (await cooldown.AcquireAsync(finalTimeout.Token)) { }
-        Console.WriteLine("Governor checks passed: serialization/isolation, windows/delay, cancellation, 429 delta/date/fallback, non429.");
+        Console.WriteLine("Governor checks passed: serialization/isolation, ITAD hour window, windows/delay, cancellation, 429 delta/date/fallback, non429.");
     }
     private sealed class CountingHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {

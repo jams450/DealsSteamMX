@@ -20,10 +20,12 @@ namespace Deals.BusinessLogic.Services;
 ///
 /// The refresh itself is the existing per-game pipeline with <see cref="GameRefreshMode.StalePriceBatch"/>:
 /// the same per-app gate (concurrent same-app work queues instead of racing), the same provider governors and
-/// cooldowns, the same "a failed answer never advances a timestamp" rule, and the provider TTL the requester chose
-/// instead of the configured 7-day one. It never forces the interactive Full mode. When due, the Steam phase calls
-/// GetAppDetailsAsync and persists the returned store snapshot, including price and metadata; the ITAD phase
-/// resolves provider identity when needed. Both run under the batch's independent gates, all derived from the same
+/// cooldowns, the same "a failed answer never advances a timestamp" rule, and the freshness window the requester
+/// chose instead of the offer-cache one. That 7-day key (<c>ITAD:RefreshAfterDays</c>) is a different rule: it
+/// governs the offer cache and the offers/bundles stale display flags, and it gates no phase. It never forces the
+/// interactive Full mode. When due, the Steam phase calls GetAppDetailsAsync and persists the returned store
+/// snapshot, including price and metadata; the ITAD phase resolves provider identity when needed. Both run under
+/// the batch's independent gates, all derived from the same
 /// <c>ageHours</c>: the bucket of the cheapest stored price, the per-phase due gates, the selection, the
 /// before/after measurement and the remaining count. 24 is only the caller's default — no per-game code re-reads a
 /// fixed window, and the configured per-provider windows are not consulted.

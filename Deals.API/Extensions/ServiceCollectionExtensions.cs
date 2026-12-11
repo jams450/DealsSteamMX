@@ -202,8 +202,9 @@ public static class ServiceCollectionExtensions
         {
             var options = serviceProvider.GetRequiredService<IOptions<ItadOptions>>().Value;
             return new ItadRequestGovernor(
-                options.RateLimit,
-                options.RateLimitBurst,
+                requestsPerMinute: options.RateLimit,
+                requestsPerHour: options.RateLimitPerHour,
+                maxBurst: options.RateLimitBurst,
                 options.MinDelayMilliseconds,
                 serviceProvider.GetRequiredService<ILogger<ItadRequestGovernor>>());
         });
@@ -553,9 +554,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IJobExecutor>(sp => sp.GetRequiredService<JobRunPurgeJobExecutor>());
 
         // Manual-only pending-price pass (spec S5/S6): registered for the dispatcher, deliberately NOT as a
-        // hosted service — nothing in the host schedules it. Its candidate selection, its 72 h provider gates
-        // and its wishlist scope (the requester's own list, captured when queued) live in the business layer;
-        // the executor only maps counters to a job result.
+        // hosted service — nothing in the host schedules it. Its candidate selection, its freshness gates (the
+        // run's own window, 24 h by default — Steam's configured FreshnessHours when omitted) and its wishlist
+        // scope (the requester's own list, captured when queued) live in the business layer; the executor only
+        // maps counters to a job result.
         services.AddScoped<ICatalogPriceRefreshService, CatalogPriceRefreshService>();
         services.AddScoped<CatalogPriceRefreshJobExecutor>();
         services.AddScoped<IJobExecutor>(sp => sp.GetRequiredService<CatalogPriceRefreshJobExecutor>());

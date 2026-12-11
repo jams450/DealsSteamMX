@@ -38,9 +38,10 @@ export const CATALOG_FRESHNESS_PAGE_SIZE_MAX = 50;
 export const CATALOG_FRESHNESS_PAGE_MAX = 1_000_000;
 export const MAX_CATALOG_FRESHNESS_ITEMS = CATALOG_FRESHNESS_PAGE_SIZE_MAX;
 
-// Ventana de actualización del contrato: 24 h (S4), nunca la TTL de proveedor de 7 días. Es SOLO el valor de
-// respaldo de la primera pintura: el número que se pinta es el que el servidor informó en `freshnessHours`,
-// porque el servidor configura la ventana por proveedor (`<Proveedor>__FreshnessHours`) y es la que usó para
+// Ventana de actualización del contrato: 24 h (S4), nunca la TTL de la caché de ofertas (`ITAD__RefreshAfterDays`,
+// 7 días) ni un número de proveedor cableado: la ventana de cada proveedor es `<Proveedor>__FreshnessHours` (24 h
+// por defecto) y la configura el servidor. Esta constante es SOLO el valor de respaldo de la primera pintura: el
+// número que se pinta es el que el servidor informó en `freshnessHours`, porque esa es la ventana que usó para
 // clasificar las filas. Si el servidor dice otra cosa, manda el servidor.
 export const CATALOG_FRESHNESS_HOURS = 24;
 

@@ -224,7 +224,12 @@ static ItadGlobalDealClient CreateClient(
     string key = "synthetic-key")
 {
     http = new HttpClient(handler) { BaseAddress = new Uri("https://api.isthereanydeal.com/") };
-    governor = new ItadRequestGovernor(1000, 100, 0, NullLogger<ItadRequestGovernor>.Instance);
+    // These checks assert the global-deals parser and its filtering, never ITAD's pacing, so the governor is its
+    // required dependency in unthrottled form: 1000/min, burst 100, no minimum delay, and the hour limit at the same
+    // sustained rate (1000 x 60) spelled out instead of derived, because both windows are real budgets now.
+    governor = new ItadRequestGovernor(
+        requestsPerMinute: 1000, requestsPerHour: 60_000, maxBurst: 100, minDelayMilliseconds: 0,
+        logger: NullLogger<ItadRequestGovernor>.Instance);
     var settings = new ItadClientSettings(
         key,
         country,

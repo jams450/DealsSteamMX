@@ -176,7 +176,12 @@ static string SyntheticPage(int count, string prefix) =>
 static ItadClient CreateClient(FakeHttpHandler handler, out HttpClient http, out ItadRequestGovernor governor)
 {
     http = new HttpClient(handler) { BaseAddress = new Uri("https://api.isthereanydeal.com/") };
-    governor = new ItadRequestGovernor(1000, 100, 0, NullLogger<ItadRequestGovernor>.Instance);
+    // These checks assert the bundle parser and the candidate selection, never ITAD's pacing, so the governor is
+    // its required dependency in unthrottled form: 1000/min, burst 100, no minimum delay, and the hour limit at the
+    // same sustained rate (1000 x 60) spelled out instead of derived, because both windows are real budgets now.
+    governor = new ItadRequestGovernor(
+        requestsPerMinute: 1000, requestsPerHour: 60_000, maxBurst: 100, minDelayMilliseconds: 0,
+        logger: NullLogger<ItadRequestGovernor>.Instance);
     var settings = new ItadClientSettings(
         "synthetic-key",
         "MX",

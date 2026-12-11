@@ -17,7 +17,7 @@ namespace Deals.API.Services.Jobs;
 /// The window is the run's own <c>ageHours</c> option (spec S2/S3) — 1..720, default 24 — and it is the single number
 /// the pass uses for the bucket, the gates, the selection, the measurement and the remaining count. The record
 /// repeats it, together with the split between games whose price is merely old and games with no price at all, so a
-/// history entry can never be read as if it had used the monitor's fixed 72 h.
+/// history entry can never be read as if it had used the monitor's 24 h (<c>CatalogFreshness.Hours</c>).
 ///
 /// Ownership: the person who queued the run is captured from the access token at submission and travels in the
 /// queue item, so this executor receives a user id and never reads the HTTP context. Called without one — the

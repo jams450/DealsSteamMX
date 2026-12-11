@@ -7,16 +7,26 @@ namespace Deals.BusinessLogic.Services;
 public sealed class ItadRequestGovernor : IDisposable
 {
     private readonly WindowGovernor governor;
-    private readonly ILogger<ItadRequestGovernor> logger;
+    private readonly ILogger<ItadRequestGovernor>? logger;
 
+    /// <summary>
+    /// Both of ITAD's configured windows are enforced: <c>ITAD:RateLimit</c> per minute and
+    /// <c>ITAD:RateLimitPerHour</c> per hour. The hour window is the sustained rate and never binds while the two
+    /// configured values agree (the defaults, 180/min and 10800/h, are the same rate); it exists so an operator
+    /// who lowers only the per-hour key actually gets that pace.
+    /// </summary>
     public ItadRequestGovernor(
         int requestsPerMinute,
+        int requestsPerHour,
         int maxBurst,
         int minDelayMilliseconds,
-        ILogger<ItadRequestGovernor> logger)
+        ILogger<ItadRequestGovernor>? logger = null)
     {
+        if (requestsPerHour <= 0)
+            throw new ArgumentOutOfRangeException(nameof(requestsPerHour));
+
         governor = new WindowGovernor(
-            [(TimeSpan.FromMinutes(1), requestsPerMinute)],
+            [(TimeSpan.FromMinutes(1), requestsPerMinute), (TimeSpan.FromHours(1), requestsPerHour)],
             maxBurst,
             minDelayMilliseconds);
         this.logger = logger;
@@ -28,7 +38,7 @@ public sealed class ItadRequestGovernor : IDisposable
         try
         {
             var lease = await governor.AcquireAsync(1, priority == ItadRequestPriority.Interactive, cancellationToken);
-            logger.LogInformation(
+            logger?.LogInformation(
                 "[itad.queue] priority={Priority} outcome=admitted elapsedMs={ElapsedMs}",
                 priority,
                 stopwatch.ElapsedMilliseconds);
@@ -36,7 +46,7 @@ public sealed class ItadRequestGovernor : IDisposable
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            logger.LogInformation(
+            logger?.LogInformation(
                 "[itad.queue] priority={Priority} outcome=cancelled elapsedMs={ElapsedMs}",
                 priority,
                 stopwatch.ElapsedMilliseconds);
