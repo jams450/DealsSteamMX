@@ -136,12 +136,32 @@ services:
       - Ntfy__PollSeconds=${Ntfy__PollSeconds:-900}
       # Ventana de antigüedad del snapshot para alertar. Va de la mano con la frescura de precios (24 h).
       - Ntfy__MaxSnapshotAgeHours=${Ntfy__MaxSnapshotAgeHours:-24}
+      # El resto de la sección también existía en el código y no llegaba al contenedor: configurarla no tenía
+      # efecto alguno. Los defaults reproducen el comportamiento de hasta ahora; deshabilitar el notificador
+      # sigue siendo Ntfy__Enabled=false, y ninguno de estos valores lo reemplaza.
+      - Ntfy__StartupDelaySeconds=${Ntfy__StartupDelaySeconds:-60}
+      - Ntfy__RequestTimeoutSeconds=${Ntfy__RequestTimeoutSeconds:-10}
+      - Ntfy__MinViableDiscountPercent=${Ntfy__MinViableDiscountPercent:-50}
+      - Ntfy__DispatchBatchSize=${Ntfy__DispatchBatchSize:-20}
+      - Ntfy__MaxAttempts=${Ntfy__MaxAttempts:-5}
+      - Ntfy__RetryBaseSeconds=${Ntfy__RetryBaseSeconds:-60}
+      - Ntfy__RetryMaxSeconds=${Ntfy__RetryMaxSeconds:-3600}
+      - Ntfy__MinSecondsBetweenSends=${Ntfy__MinSecondsBetweenSends:-1}
       - JobBudgets__RetentionDays=${JobBudgets__RetentionDays:-1}
       - JobBudgets__PurgeBatchSize=${JobBudgets__PurgeBatchSize:-500}
       - Wishlist__Enabled=${Wishlist__Enabled:-true}
       - Wishlist__RunAtHour=${Wishlist__RunAtHour:-3}
       - Wishlist__TimeZoneId=${Wishlist__TimeZoneId:-America/Mexico_City}
       - Wishlist__ApiBaseUrl=${Wishlist__ApiBaseUrl:-https://api.steampowered.com/}
+      # Mismo caso: estas seis se leían en el código y el contenedor no las recibía. MinHoursBetweenRuns gatea
+      # el pase de recuperación de un arranque contra el log de ejecuciones (un deploy o un ciclo de caídas
+      # dentro de la ventana no lo repite); el turno diario de RunAtHour nunca está gateado por él.
+      - Wishlist__JitterMinutes=${Wishlist__JitterMinutes:-10}
+      - Wishlist__StartupDelaySeconds=${Wishlist__StartupDelaySeconds:-60}
+      - Wishlist__MaxRefreshesPerHour=${Wishlist__MaxRefreshesPerHour:-1000}
+      - Wishlist__MinHoursBetweenRuns=${Wishlist__MinHoursBetweenRuns:-20}
+      - Wishlist__TimeoutSeconds=${Wishlist__TimeoutSeconds:-10}
+      - Wishlist__MissingMetadataDelayMilliseconds=${Wishlist__MissingMetadataDelayMilliseconds:-250}
       # Estos tres existían en el código y no llegaban al contenedor: configurarlos en .env no tenía efecto.
       # Proxy__KnownProxies es obligatorio cuando TrustForwardedHeaders=true; la API se niega a arrancar sin él.
       - Proxy__TrustForwardedHeaders=${Proxy__TrustForwardedHeaders:-false}
