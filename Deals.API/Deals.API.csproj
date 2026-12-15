@@ -15,6 +15,11 @@
     <!-- Pin: Microsoft.IdentityModel.Tokens 8.19.2 (via JwtBearer) deja Microsoft.Bcl.Cryptography
          10.0.2, con aviso NU1903 / CVE-2026-128145; 10.0.16 es la primera versión parchada. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <!-- IdentityModel family is lockstep-versioned: JwtBearer 10.0.16 brings 8.19.2, so the two
+         roots are pinned to 8.25.0 and the rest of the family follows them. Do not pin only
+         Microsoft.IdentityModel.Tokens: mixing 8.25.0 with an 8.19.2 sibling is unsupported. -->
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
   </ItemGroup>
 
   <ItemGroup>
