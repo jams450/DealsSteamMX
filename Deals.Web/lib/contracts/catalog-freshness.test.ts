@@ -443,21 +443,22 @@ test("el BFF de frescura solo lee, valida el filtro y conserva los errores tipad
   assert.match(source, /normalizeCatalogFreshnessPage\(/);
 });
 
-test("el panel de frescura se monta en /discover, enlaza a /jobs y no escribe", async () => {
+test("el panel de frescura se monta en /wishlist, enlaza a /jobs y no escribe", async () => {
   const panel = await readFile(new URL("../../app/discover/_components/freshness-panel.tsx", import.meta.url), "utf8");
   const api = await readFile(new URL("../../app/discover/_lib/freshness-api.ts", import.meta.url), "utf8");
   const client = await readFile(new URL("../../app/discover/discover-client.tsx", import.meta.url), "utf8");
+  const wishlist = await readFile(new URL("../../app/wishlist/wishlist-client.tsx", import.meta.url), "utf8");
 
   assert.match(panel, /href="\/jobs"/);
-  // El lanzamiento manual vive en /jobs: desde /discover no hay ninguna escritura.
+  // El lanzamiento manual vive en /jobs: el panel solo consulta.
   assert.doesNotMatch(panel, /csrfFetch/);
   assert.doesNotMatch(api, /csrfFetch|method: "POST"/);
   assert.match(api, /\/api\/bff\/discover\/freshness/);
   assert.match(api, /parseApiError/);
   assert.match(api, /normalizeCatalogFreshnessPage/);
 
-  // El panel se agrega; las tres categorías de ofertas y su copy siguen en la página.
-  assert.match(client, /<CatalogFreshnessPanel \/>/);
+  assert.match(wishlist, /<CatalogFreshnessPanel\b/);
+  assert.doesNotMatch(client, /<CatalogFreshnessPanel\b/);
   assert.match(client, /DISCOVER_CATEGORIES\.map/);
   assert.match(client, /CATEGORY_COPY/);
 });
