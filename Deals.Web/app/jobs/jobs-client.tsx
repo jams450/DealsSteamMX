@@ -26,16 +26,21 @@ import {
 } from "@/lib/contracts/jobs";
 import { cn } from "@/lib/ui/cn";
 import { getJobCatalog, getJobRun, getJobRuns, runJob, type JobRunQueued } from "./_lib/jobs-api";
+import { JOB_DOMAIN_LABELS, jobDomain, type JobDomain } from "./_lib/job-domains";
 import { DiagnosticsPanel } from "./diagnostics-panel";
 
-// Dos secciones en la misma página: la operación de siempre (ejecutar, catálogo, historial) y la lectura del
-// diagnóstico de sincronización de una ejecución histórica. La primera conserva tal cual su comportamiento;
-// la segunda solo lee. No hay ejecución por tienda.
-const JOB_TABS = ["runs", "diagnostics"] as const;
+// La página agrupa el catálogo por dominio (precios, bundles y notificaciones) además de la operación de
+// siempre (ejecutar, catálogo completo, historial) y la lectura del diagnóstico de sincronización de una
+// ejecución histórica. Las tres pestañas nuevas solo listan el catálogo de su dominio; la ejecución, el
+// historial y el diagnóstico viven en «Ejecuciones» y «Diagnóstico de sincronización», sin duplicarse. No
+// hay ejecución por tienda.
+const JOB_TABS = ["runs", "prices", "bundles", "notifications", "diagnostics"] as const;
 type JobTab = (typeof JOB_TABS)[number];
 
+// Las cuatro etiquetas de dominio viven en el módulo del mapa, junto a los jobs que agrupan: si una
+// pestaña cambia de nombre, cambia en un solo sitio. Diagnóstico no es un dominio del catálogo y se declara aquí.
 const JOB_TAB_LABELS: Record<JobTab, string> = {
-  runs: "Ejecuciones",
+  ...JOB_DOMAIN_LABELS,
   diagnostics: "Diagnóstico de sincronización"
 };
 
@@ -177,6 +182,54 @@ function CatalogCard({
         </span>
       </div>
     </article>
+  );
+}
+
+/**
+ * Catálogo de un dominio. Se pinta una tarjeta por pestaña, cada una con su `headingId` propio: los ids
+ * duplicados en paneles ocultos siguen siendo ids duplicados. Solo la sección de «Ejecuciones» lleva el
+ * botón de refresco, porque el catálogo se pide una vez para toda la página.
+ */
+function CatalogSection({
+  headingId,
+  items,
+  loading,
+  onRefresh,
+  onSelect,
+  onShowLast
+}: {
+  readonly headingId: string;
+  readonly items: readonly JobCatalogItem[];
+  readonly loading: boolean;
+  readonly onRefresh?: () => void;
+  readonly onSelect: (job: string) => void;
+  readonly onShowLast: (run: JobRun) => void;
+}) {
+  return (
+    <Card className="space-y-3 p-4" aria-labelledby={headingId}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted">Catálogo</p>
+          <h2 id={headingId} className="text-lg font-semibold text-primary">
+            Jobs registrados ({items.length})
+          </h2>
+        </div>
+        {onRefresh ? (
+          <Button type="button" variant="secondary" onClick={onRefresh}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Actualizar catálogo
+          </Button>
+        ) : null}
+      </div>
+      {items.length === 0 && loading ? (
+        <p className="text-sm text-muted">Cargando catálogo...</p>
+      ) : null}
+      <div className="grid gap-2 lg:grid-cols-2">
+        {items.map((item) => (
+          <CatalogCard key={item.job} item={item} onSelect={onSelect} onShowLast={onShowLast} />
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -413,6 +466,13 @@ export function JobsClient({ username }: { username: string }) {
     setExpandedRunId((current) => (current === run.jobRunId ? null : run.jobRunId));
   }
 
+  // Filtra el historial por ese job y expande su última fila: así «Ver último» funciona aunque la página
+  // actual del historial no lo contuviera.
+  function showLastRun(run: JobRun) {
+    setFilterJob(run.job);
+    setExpandedRunId(run.jobRunId);
+  }
+
   // Roving tabindex: las flechas mueven la pestaña activa y el foco, como en el resto de la app.
   function onTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const index = JOB_TABS.indexOf(activeTab);
@@ -440,6 +500,18 @@ export function JobsClient({ username }: { username: string }) {
   const canRun =
     Boolean(selectedItem?.enabled) && !starting && invalidOption === null && (!requiresAck || confirmDestructive);
   const catalogJobs = catalog?.items ?? [];
+  // El catálogo se parte por dominio para las pestañas; el selector de ejecución y el filtro del historial
+  // siguen usando `catalogJobs`, la lista completa, para que ningún job desaparezca de ellos.
+  const jobsByDomain = useMemo(() => {
+    const groups: Record<JobDomain, JobCatalogItem[]> = { runs: [], prices: [], bundles: [], notifications: [] };
+    for (const item of catalog?.items ?? []) {
+      groups[jobDomain(item.job)].push(item);
+    }
+    return groups;
+  }, [catalog]);
+  // Una sección solo anuncia «Cargando catálogo...» mientras no hay catálogo ni error: tras una carga
+  // correcta, un dominio sin jobs es un dominio vacío, no una carga pendiente.
+  const catalogLoading = catalog === null && !catalogError;
 
   return (
     <AdminShell
@@ -656,38 +728,14 @@ export function JobsClient({ username }: { username: string }) {
           </div>
         </Card>
 
-        <Card className="space-y-3 p-4" aria-labelledby="jobs-catalog-heading">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted">Catálogo</p>
-              <h2 id="jobs-catalog-heading" className="text-lg font-semibold text-primary">
-                Jobs registrados ({catalogJobs.length})
-              </h2>
-            </div>
-            <Button type="button" variant="secondary" onClick={() => void loadCatalog()}>
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Actualizar catálogo
-            </Button>
-          </div>
-          {catalogJobs.length === 0 && !catalogError ? (
-            <p className="text-sm text-muted">Cargando catálogo...</p>
-          ) : null}
-          <div className="grid gap-2 lg:grid-cols-2">
-            {catalogJobs.map((item) => (
-              <CatalogCard
-                key={item.job}
-                item={item}
-                onSelect={selectJob}
-                // Filtra el historial por ese job y expande su última fila: así «Ver último» funciona
-                // aunque la página actual del historial no lo contuviera.
-                onShowLast={(run) => {
-                  setFilterJob(run.job);
-                  setExpandedRunId(run.jobRunId);
-                }}
-              />
-            ))}
-          </div>
-        </Card>
+        <CatalogSection
+          headingId="jobs-catalog-heading-runs"
+          items={jobsByDomain.runs}
+          loading={catalogLoading}
+          onRefresh={() => void loadCatalog()}
+          onSelect={selectJob}
+          onShowLast={showLastRun}
+        />
 
         <Card className="space-y-3 p-4" aria-labelledby="jobs-history-heading">
           <div className="flex flex-wrap items-end justify-between gap-2">
@@ -836,6 +884,57 @@ export function JobsClient({ username }: { username: string }) {
             </nav>
           ) : null}
         </Card>
+        </div>
+
+        <div
+          role="tabpanel"
+          id="jobs-panel-prices"
+          aria-labelledby="jobs-tab-prices"
+          tabIndex={0}
+          hidden={activeTab !== "prices"}
+          className="space-y-4 focus-visible:outline-none"
+        >
+          <CatalogSection
+            headingId="jobs-catalog-heading-prices"
+            items={jobsByDomain.prices}
+            loading={catalogLoading}
+            onSelect={selectJob}
+            onShowLast={showLastRun}
+          />
+        </div>
+
+        <div
+          role="tabpanel"
+          id="jobs-panel-bundles"
+          aria-labelledby="jobs-tab-bundles"
+          tabIndex={0}
+          hidden={activeTab !== "bundles"}
+          className="space-y-4 focus-visible:outline-none"
+        >
+          <CatalogSection
+            headingId="jobs-catalog-heading-bundles"
+            items={jobsByDomain.bundles}
+            loading={catalogLoading}
+            onSelect={selectJob}
+            onShowLast={showLastRun}
+          />
+        </div>
+
+        <div
+          role="tabpanel"
+          id="jobs-panel-notifications"
+          aria-labelledby="jobs-tab-notifications"
+          tabIndex={0}
+          hidden={activeTab !== "notifications"}
+          className="space-y-4 focus-visible:outline-none"
+        >
+          <CatalogSection
+            headingId="jobs-catalog-heading-notifications"
+            items={jobsByDomain.notifications}
+            loading={catalogLoading}
+            onSelect={selectJob}
+            onShowLast={showLastRun}
+          />
         </div>
 
         <div
