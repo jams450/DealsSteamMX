@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeStore, storeLabel, toStoreKey } from "./stores.ts";
+import { normalizeStore, PLATFORM_CATALOG_KEYS, storeLabel, toStoreKey } from "./stores.ts";
 
 test("toStoreKey: minúscula, alias conocidos y rechazo de lo ajeno al catálogo", () => {
   assert.equal(toStoreKey("GOG"), "gog");
@@ -35,4 +35,10 @@ test("normalizeStore: alias de tienda y slug de plataforma abierto; lo imposible
   assert.equal(normalizeStore(""), null);
   assert.equal(normalizeStore(7), null);
   assert.equal(normalizeStore(null), null);
+});
+
+test("Nintendo Switch 2 is a selectable platform and its label is searchable", () => {
+  assert.equal(normalizeStore("switch-2"), "switch-2");
+  assert.equal(storeLabel("switch-2"), "Nintendo Switch 2");
+  assert.ok(PLATFORM_CATALOG_KEYS.includes("switch-2"));
 });

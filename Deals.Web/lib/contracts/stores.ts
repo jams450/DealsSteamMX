@@ -58,6 +58,7 @@ const STORE_LABELS: Readonly<Record<string, string>> = {
   // Plataformas de consola del alta manual (catálogo visible de PLATFORM_CATALOG_KEYS): solo pintura —
   // una plataforma ausente de esta lista se muestra con su propio slug, nunca se oculta.
   switch: "Nintendo Switch",
+  "switch-2": "Nintendo Switch 2",
   ps5: "PlayStation 5",
   ps4: "PlayStation 4",
   ps3: "PlayStation 3",
@@ -84,6 +85,7 @@ const STORE_LABELS: Readonly<Record<string, string>> = {
 // `normalizeStore`, así que una consola que falte aquí se escribe en «Otra plataforma…» sin tocar código.
 export const PLATFORM_CATALOG_KEYS = [
   "switch",
+  "switch-2",
   "ps5",
   "ps4",
   "ps3",

@@ -298,8 +298,10 @@ test("consoleImportPlatformGroups: primero lo sugerido, sin repetir en el catál
   assert.deepEqual(groups.suggested, [{ value: "switch", label: "Nintendo Switch" }]);
   assert.equal(groups.catalog.some((option) => option.value === "switch"), false);
   assert.equal(groups.catalog.some((option) => option.value === CONSOLE_IMPORT_PLATFORM_OTHER), false);
-  assert.equal(groups.catalog[0]?.value, "ps5");
-  assert.equal(groups.catalog[0]?.label, "PlayStation 5");
+  assert.deepEqual(groups.catalog.slice(0, 2), [
+    { value: "switch-2", label: "Nintendo Switch 2" },
+    { value: "ps5", label: "PlayStation 5" }
+  ]);
 });
 
 test("consoleImportPlatformGroups: una sugerencia de tienda no se ofrece como opción", () => {
