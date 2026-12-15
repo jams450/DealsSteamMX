@@ -19,7 +19,7 @@ public sealed record ManualSearchPlatform(int Id, string Name);
 /// Outcome of a title search. <c>Source</c> is <c>"igdb"</c> when the provider answered and null when it
 /// is unconfigured or failed — the dialog then reads "búsqueda no disponible" instead of "sin resultados".
 /// </summary>
-public sealed record ManualSearchResult(string? Source, IReadOnlyList<ManualSearchHit> Hits);
+public sealed record ManualSearchResult(string? Source, IReadOnlyList<ManualSearchHit> Hits, int Page, int PageSize, bool HasMore);
 
 /// <summary>Cover and release data to apply to a game row this call creates. All fields nullable.</summary>
 public sealed record ManualArtwork(string? Url, int? ReleaseYear);

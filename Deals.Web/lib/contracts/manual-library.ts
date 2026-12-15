@@ -17,6 +17,9 @@ export type ManualSearchHit = {
 export type ManualSearchResult = {
   source: string | null;
   hits: ManualSearchHit[];
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
 };
 
 export type ManualCandidate = {
@@ -109,7 +112,11 @@ export function normalizeManualSearchResponse(input: unknown): ManualSearchResul
     hits.push({ igdbId, title, releaseYear: nullableInteger(raw.releaseYear), imageUrl: httpsUrl(raw.imageUrl), platforms });
   }
 
-  return { source, hits };
+  const page = integer(input.page ?? 1);
+  const pageSize = integer(input.pageSize ?? 20);
+  if (page === null || page < 1 || pageSize === null || pageSize < 1 || pageSize > 100) return null;
+  const hasMore = input.hasMore === true;
+  return { source, hits, page, pageSize, hasMore };
 }
 
 export function normalizeManualCandidatesResponse(input: unknown): ManualCandidate[] | null {

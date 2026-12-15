@@ -349,9 +349,11 @@ public class LibraryController : ControllerBase
     [HttpGet("manual/enrich")]
     public async Task<IActionResult> GetManualEnrich(
         [FromQuery] string? title,
-        CancellationToken cancellationToken)
+        [FromQuery] int page = 1,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _manualSearchService.SearchAsync(title ?? string.Empty, cancellationToken);
+        if (page < 1) throw new ArgumentException("page must be positive", nameof(page));
+        var result = await _manualSearchService.SearchAsync(title ?? string.Empty, page, cancellationToken);
         return Ok(ManualSearchResponse.From(result));
     }
 

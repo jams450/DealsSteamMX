@@ -16,6 +16,7 @@ import { GAME_TITLE_MAX_LENGTH, type GameTitleEditRequest } from "@/lib/contract
 import { type ManualSearchHit } from "@/lib/contracts/manual-library";
 import { editGameTitle } from "../_lib/game-title-api";
 import { searchManualGames } from "../_lib/manual-library-api";
+import { SearchPagination } from "./search-pagination";
 
 type Props = {
   readonly gameId: number;
@@ -54,6 +55,9 @@ export function TitleEditor({ gameId, title, linkedRows, stores, onClose, onSave
   const [query, setQuery] = useState(title);
   // `null` es "todavía no se buscó": se distingue de "se buscó y no hubo resultados".
   const [hits, setHits] = useState<readonly ManualSearchHit[] | null>(null);
+  const [hitsPage, setHitsPage] = useState(1);
+  const [hasMoreHits, setHasMoreHits] = useState(false);
+  const lastQueryRef = useRef("");
   const [selectedIgdbId, setSelectedIgdbId] = useState<number | null>(null);
   const [providerUnavailable, setProviderUnavailable] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -73,20 +77,23 @@ export function TitleEditor({ gameId, title, linkedRows, stores, onClose, onSave
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [busy, onClose]);
 
-  async function runSearch(term: string) {
+  async function runSearch(term: string, page = 1) {
     const trimmed = term.trim();
     if (trimmed === "" || searching || busy) return;
+    lastQueryRef.current = trimmed;
 
     setSearching(true);
     setError(null);
     setConflict(null);
     setSelectedIgdbId(null);
     try {
-      const result = await searchManualGames(trimmed);
+      const result = await searchManualGames(trimmed, page);
       // `source === null` significa «proveedor no disponible», no «sin resultados»: el aviso lo distingue
       // y el camino manual sigue abierto, así que la edición nunca se bloquea por IGDB.
       setProviderUnavailable(result.source === null);
       setHits(result.hits);
+      setHitsPage(result.page);
+      setHasMoreHits(result.hasMore);
     } catch (cause) {
       setHits([]);
       setError(cause instanceof Error ? cause.message : "No se pudo buscar en IGDB");
@@ -363,6 +370,10 @@ export function TitleEditor({ gameId, title, linkedRows, stores, onClose, onSave
                       </ul>
                     </section>
                   )}
+
+                  {hits !== null && (hits.length > 0 || hitsPage > 1) ? (
+                    <SearchPagination page={hitsPage} hasMore={hasMoreHits} busy={searching || busy} onPage={(page) => void runSearch(lastQueryRef.current, page)} />
+                  ) : null}
 
                   {selectedIgdbId !== null ? (
                     <p className="text-xs text-muted" aria-live="polite">

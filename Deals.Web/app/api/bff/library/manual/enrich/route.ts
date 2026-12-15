@@ -17,10 +17,13 @@ export async function GET(request: Request) {
   if (!session) return unauthorized(request);
   if (!isAdmin(session.user.role)) return forbidden(request);
 
-  const title = new URL(request.url).searchParams.get("title") ?? "";
+  const params = new URL(request.url).searchParams;
+  const title = params.get("title") ?? "";
+  const requestedPage = Number(params.get("page") ?? "1");
+  const page = Number.isSafeInteger(requestedPage) && requestedPage >= 1 ? requestedPage : 1;
   const { response, session: updatedSession } = await fetchApiWithAutoRefresh(
     session,
-    `${getApiBaseUrl()}/api/library/manual/enrich?title=${encodeURIComponent(title)}`,
+    `${getApiBaseUrl()}/api/library/manual/enrich?title=${encodeURIComponent(title)}&page=${page}`,
     { cache: "no-store" }
   );
 

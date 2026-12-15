@@ -19,6 +19,7 @@ import {
   type ManualSearchHit
 } from "@/lib/contracts/manual-library";
 import { addManualGame, deleteManualLibraryRow, searchManualGames } from "../_lib/manual-library-api";
+import { SearchPagination } from "./search-pagination";
 
 type Props = {
   onClose: () => void;
@@ -36,6 +37,9 @@ export function ManualAddDialog({ onClose, onAdded }: Props) {
   const [platform, setPlatform] = useState("");
   const [customPlatform, setCustomPlatform] = useState("");
   const [hits, setHits] = useState<ManualSearchHit[] | null>(null);
+  const [hitsPage, setHitsPage] = useState(1);
+  const [hasMoreHits, setHasMoreHits] = useState(false);
+  const lastQueryRef = useRef("");
   const [selectedHit, setSelectedHit] = useState<ManualSearchHit | null>(null);
   const [candidates, setCandidates] = useState<ManualCandidate[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -62,29 +66,36 @@ export function ManualAddDialog({ onClose, onAdded }: Props) {
     setTitle(value);
     setCandidates(null);
     setError(null);
+    setHitsPage(1);
+    setHasMoreHits(false);
   }
 
-  async function onSearch() {
-    const query = title.trim();
+  async function loadHits(query: string, page: number) {
     if (query.length === 0 || searching || busy) return;
-
+    lastQueryRef.current = query;
     setSearching(true);
     setError(null);
     setNotice(null);
     setHits(null);
     setSelectedHit(null);
     try {
-      const result = await searchManualGames(query);
+      const result = await searchManualGames(query, page);
       if (result.source === null) {
         setNotice("Búsqueda no disponible (IGDB sin configurar o con error). Puedes escribir el título igual y añadir sin portada.");
       } else {
         setHits(result.hits);
+        setHitsPage(result.page);
+        setHasMoreHits(result.hasMore);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo buscar en IGDB");
     } finally {
       setSearching(false);
     }
+  }
+
+  async function onSearch() {
+    await loadHits(title.trim(), 1);
   }
 
   async function submit(body: ManualAddInput) {
@@ -304,6 +315,9 @@ export function ManualAddDialog({ onClose, onAdded }: Props) {
                     })}
                   </ul>
                 )}
+                {hits.length > 0 || hitsPage > 1 ? (
+                  <SearchPagination page={hitsPage} hasMore={hasMoreHits} busy={searching || busy} onPage={(page) => void loadHits(lastQueryRef.current, page)} />
+                ) : null}
                 {selectedHit ? (
                   <p className="text-xs text-muted" aria-live="polite">
                     Elegido: <span className="font-semibold text-primary">{selectedHit.title}</span>. El servidor traerá su

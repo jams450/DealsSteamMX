@@ -24,7 +24,7 @@ public class ManualSearchService : IManualSearchService
     private const string GamesEndpoint = "https://api.igdb.com/v4/games";
     private const string TokenEndpoint = "https://id.twitch.tv/oauth2/token";
     private const int MaxSearchLength = 128;
-    private const int SearchLimit = 5;
+    private const int SearchPageSize = 20;
 
     // App-level token shared by every transient client instance (an HTTP call per scope would re-exchange
     // on each search). A lost race just exchanges twice; a 401 clears it and retries once.
@@ -47,12 +47,13 @@ public class ManualSearchService : IManualSearchService
         _logger = logger;
     }
 
-    public async Task<ManualSearchResult> SearchAsync(string title, CancellationToken cancellationToken = default)
+    public async Task<ManualSearchResult> SearchAsync(string title, int page = 1, CancellationToken cancellationToken = default)
     {
+        var currentPage = page < 1 ? 1 : page;
         var query = (title ?? string.Empty).Trim();
         if (query.Length == 0)
         {
-            return new ManualSearchResult(null, []);
+            return new ManualSearchResult(null, [], currentPage, SearchPageSize, false);
         }
 
         if (query.Length > MaxSearchLength)
@@ -60,25 +61,28 @@ public class ManualSearchService : IManualSearchService
             query = query[..MaxSearchLength];
         }
 
-        // "search" is IGDB's relevance query; the escaped string keeps user input out of the query grammar.
+        // One extra row tells us whether a next page exists without guessing a total IGDB does not give us.
+        var offset = (currentPage - 1) * SearchPageSize;
         var body =
-            $"search \"{Escape(query)}\"; fields name,first_release_date,cover.url,platforms.name; limit {SearchLimit};";
+            $"search \"{Escape(query)}\"; fields name,first_release_date,cover.url,platforms.name; limit {SearchPageSize + 1}; offset {offset};";
         var json = await QueryAsync(body, cancellationToken);
         if (json is null)
         {
-            return new ManualSearchResult(null, []);
+            return new ManualSearchResult(null, [], currentPage, SearchPageSize, false);
         }
 
         var games = DeserializeGames(json);
         if (games is null)
         {
-            return new ManualSearchResult(null, []);
+            return new ManualSearchResult(null, [], currentPage, SearchPageSize, false);
         }
 
+        var hasMore = games.Count > SearchPageSize;
         var hits = games
+            .Take(SearchPageSize)
             .Select(ToHit)
             .ToList();
-        return new ManualSearchResult("igdb", hits);
+        return new ManualSearchResult("igdb", hits, currentPage, SearchPageSize, hasMore);
     }
 
     public async Task<ManualSearchLookupResult> GameByIdAsync(

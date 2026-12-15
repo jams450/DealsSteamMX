@@ -11,7 +11,7 @@ namespace Deals.BusinessLogic.Interfaces;
 public interface IManualSearchService
 {
     /// <summary>Bounded title search for the dialog. <c>Source == null</c> means unavailable, not "no hits".</summary>
-    Task<ManualSearchResult> SearchAsync(string title, CancellationToken cancellationToken = default);
+    Task<ManualSearchResult> SearchAsync(string title, int page = 1, CancellationToken cancellationToken = default);
 
     /// <summary>Cover plus release year for one provider row, or null when nothing usable comes back.</summary>
     Task<ManualArtwork?> ArtworkAsync(long sourceId, CancellationToken cancellationToken = default);

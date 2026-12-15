@@ -209,7 +209,7 @@ public sealed record ManualSearchPlatformResponse(int Id, string Name);
 /// answered and null when it is unconfigured or failed: the dialog must read that as "unavailable",
 /// not as "no results". Read-only, never writes.
 /// </summary>
-public sealed record ManualSearchResponse(string? Source, IReadOnlyList<ManualSearchHitResponse> Hits)
+public sealed record ManualSearchResponse(string? Source, IReadOnlyList<ManualSearchHitResponse> Hits, int Page, int PageSize, bool HasMore)
 {
     public static ManualSearchResponse From(ManualSearchResult result) => new(
         result.Source,
@@ -222,7 +222,10 @@ public sealed record ManualSearchResponse(string? Source, IReadOnlyList<ManualSe
                 hit.Platforms
                     .Select(platform => new ManualSearchPlatformResponse(platform.Id, platform.Name))
                     .ToList()))
-            .ToList());
+            .ToList(),
+        result.Page,
+        result.PageSize,
+        result.HasMore);
 }
 
 /// <summary>

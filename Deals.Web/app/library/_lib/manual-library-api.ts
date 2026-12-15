@@ -14,8 +14,9 @@ import {
  * catálogo no tienen endpoint aparte: llegan dentro del resultado del alta cuando el servidor se niega
  * a crear a ciegas.
  */
-export async function searchManualGames(title: string): Promise<ManualSearchResult> {
-  const response = await csrfFetch(`/api/bff/library/manual/enrich?title=${encodeURIComponent(title)}`, {
+export async function searchManualGames(title: string, page = 1): Promise<ManualSearchResult> {
+  const safePage = Number.isSafeInteger(page) && page >= 1 ? page : 1;
+  const response = await csrfFetch(`/api/bff/library/manual/enrich?title=${encodeURIComponent(title)}&page=${safePage}`, {
     cache: "no-store"
   });
   if (!response.ok) throw await parseApiError(response, "No se pudo buscar en IGDB");

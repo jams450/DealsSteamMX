@@ -367,7 +367,7 @@ public sealed class LibraryCoverService : ILibraryCoverService
         {
             // The IGDB client's contract says it never throws, but its transport call is unguarded; the pass
             // wraps it anyway, because no single provider may abort a bounded sweep.
-            result = await _manualSearchService.SearchAsync(game.Title, cancellationToken);
+            result = await _manualSearchService.SearchAsync(game.Title, 1, cancellationToken);
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {

@@ -31,10 +31,22 @@ test("parsea los resultados de búsqueda de IGDB con portada, año y plataformas
   assert.equal(parsed.hits[0].igdbId, 967140);
   assert.equal(parsed.hits[0].releaseYear, 2021);
   assert.equal(parsed.hits[0].platforms.length, 2);
+  assert.equal(parsed.page, 1);
+  assert.equal(parsed.pageSize, 20);
+  assert.equal(parsed.hasMore, false);
+});
+
+test("parsea la paginación de la búsqueda de IGDB", () => {
+  const parsed = normalizeManualSearchResponse({ source: "igdb", hits: [], page: 2, pageSize: 20, hasMore: true });
+  assert.ok(parsed);
+  assert.equal(parsed.page, 2);
+  assert.equal(parsed.pageSize, 20);
+  assert.equal(parsed.hasMore, true);
+  assert.equal(normalizeManualSearchResponse({ source: "igdb", hits: [], page: 0, pageSize: 20 }), null);
 });
 
 test("source null (proveedor no disponible) sí parsea: no es lo mismo que respuesta rota", () => {
-  assert.deepEqual(normalizeManualSearchResponse({ source: null, hits: [] }), { source: null, hits: [] });
+  assert.deepEqual(normalizeManualSearchResponse({ source: null, hits: [] }), { source: null, hits: [], page: 1, pageSize: 20, hasMore: false });
   assert.equal(normalizeManualSearchResponse({ source: "igdb", hits: [{ title: "sin id" }] }), null);
   assert.equal(normalizeManualSearchResponse("garbage"), null);
 });
