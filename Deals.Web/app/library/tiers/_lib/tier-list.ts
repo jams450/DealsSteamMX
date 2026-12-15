@@ -1,4 +1,5 @@
-import type { GameTier, GameTierEntry } from "../../../../lib/contracts/game-tiers.ts";
+import { GAME_TIERS, type GameTier, type GameTierEntry } from "../../../../lib/contracts/game-tiers.ts";
+import { storeLabel } from "../../../../lib/contracts/stores.ts";
 
 // Helpers puros de la tier list. Viven fuera del componente para poder probarlos con `node --test`: aquí
 // está la regla de "una tarjeta por partida reseñada" (S5), el orden determinista y el guardia que evita
@@ -63,4 +64,28 @@ export function createVersionGate(): VersionGate {
       return token === current;
     }
   };
+}
+
+export type TierSummary = {
+  readonly total: number;
+  readonly goty: number;
+  readonly byStore: readonly { readonly platform: string; readonly label: string; readonly count: number }[];
+  readonly byTier: readonly { readonly tier: GameTier | "Unranked"; readonly count: number }[];
+};
+
+// Resumen del año: totales por tienda, GOTY, total jugado y conteo de cada rango (incluido Sin clasificar).
+export function summarizeTierEntries(entries: readonly GameTierEntry[]): TierSummary {
+  const stores = new Map<string, number>();
+  const tiers = new Map<GameTier | "Unranked", number>([...GAME_TIERS.map((tier) => [tier, 0] as const), ["Unranked", 0]]);
+  let goty = 0;
+  for (const entry of entries) {
+    if (entry.isGoty) goty += 1;
+    stores.set(entry.platform, (stores.get(entry.platform) ?? 0) + 1);
+    tiers.set(entry.tier, (tiers.get(entry.tier) ?? 0) + 1);
+  }
+  const byStore = [...stores.entries()]
+    .map(([platform, count]) => ({ platform, label: storeLabel(platform), count }))
+    .sort((left, right) => right.count - left.count || left.label.localeCompare(right.label, "es-MX") || left.platform.localeCompare(right.platform));
+  const byTier = [...tiers.entries()].map(([tier, count]) => ({ tier, count }));
+  return { total: entries.length, goty, byStore, byTier };
 }

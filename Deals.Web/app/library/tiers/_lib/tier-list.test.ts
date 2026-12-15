@@ -69,3 +69,28 @@ test("version gate keeps only the newest request or save", () => {
   assert.equal(gate.isCurrent(first), false);
   assert.equal(gate.isCurrent(second), true);
 });
+
+test("summarizeTierEntries counts GOTY, stores, total played and every range", async () => {
+  const { summarizeTierEntries } = await import("./tier-list.ts");
+  const summary = summarizeTierEntries([
+    card(1, { tier: "S", platform: "steam", isGoty: true }),
+    card(2, { tier: "S", platform: "steam" }),
+    card(3, { tier: "A", platform: "xbox" }),
+    card(4, { tier: "Unranked", platform: "xbox", isGoty: true })
+  ]);
+  assert.equal(summary.total, 4);
+  assert.equal(summary.goty, 2);
+  assert.deepEqual(summary.byStore, [
+    { platform: "steam", label: "Steam", count: 2 },
+    { platform: "xbox", label: "Xbox", count: 2 }
+  ]);
+  assert.deepEqual(summary.byTier, [
+    { tier: "S", count: 2 },
+    { tier: "A", count: 1 },
+    { tier: "B", count: 0 },
+    { tier: "C", count: 0 },
+    { tier: "D", count: 0 },
+    { tier: "F", count: 0 },
+    { tier: "Unranked", count: 1 }
+  ]);
+});

@@ -8,7 +8,7 @@ import { parseApiError } from "@/lib/bff/client-session";
 import { csrfFetch } from "@/lib/security/csrf-client";
 import { GAME_TIERS, normalizeGameTierList, normalizeGameTierYears, type GameTier, type GameTierEntry } from "@/lib/contracts/game-tiers";
 import { storeLabel } from "@/lib/contracts/stores";
-import { applyTierPlacement, createVersionGate, moveTierEntry, sortTierEntries } from "./_lib/tier-list";
+import { applyTierPlacement, createVersionGate, moveTierEntry, sortTierEntries, summarizeTierEntries } from "./_lib/tier-list";
 
 // Columnas del tablero. "Sin clasificar" no es un rango guardable: es la tarjeta todavía sin puesto.
 const COLUMNS = [...GAME_TIERS, "Unranked"] as const;
@@ -150,6 +150,7 @@ export function TierListClient() {
   }
 
   const busy = loadingYears || loadingEntries || saving;
+  const summary = summarizeTierEntries(entries);
   const status = loadingYears ? "Cargando años…" : loadingEntries ? "Cargando…" : saving ? "Guardando…" : notice;
 
   return <section className="app-card space-y-4 p-4">
@@ -176,6 +177,20 @@ export function TierListClient() {
       Arrastra una partida a un rango o usa su selector. Cada cambio se guarda en tu cuenta. Cada partida reseñada es una tarjeta:
       si jugaste el mismo juego dos veces en el año, cada partida tiene su propio rango.
     </p>
+    {!loadingEntries && entries.length > 0 ? <section aria-label="Resumen de la tier list" className="space-y-2 rounded-lg border border-default bg-[var(--color-surface-2)] p-3">
+      <div className="flex flex-wrap items-center gap-2" aria-label="Totales generales">
+        <span className="tabler-badge tabler-badge-info">Total jugados: {summary.total}</span>
+        <span className="tabler-badge tabler-badge-success">GOTY: {summary.goty}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2" aria-label="Partidas por tienda">
+        <span className="text-xs font-semibold uppercase tracking-widest text-muted">Por tienda</span>
+        {summary.byStore.map((store) => <span key={store.platform} className="tabler-badge tabler-badge-neutral">{store.label}: {store.count}</span>)}
+      </div>
+      <div className="flex flex-wrap items-center gap-2" aria-label="Partidas por rango">
+        <span className="text-xs font-semibold uppercase tracking-widest text-muted">Por rango</span>
+        {summary.byTier.map((range) => <span key={range.tier} className="tabler-badge tabler-badge-muted">{range.tier === "Unranked" ? "Sin clasificar" : range.tier}: {range.count}</span>)}
+      </div>
+    </section> : null}
     <p role="status" aria-live="polite">{status}</p>
     {error ? <div className="space-y-2"><Alert variant="danger">{error.message}</Alert><Button type="button" variant="secondary" onClick={retry}>Reintentar</Button></div> : null}
     {!loadingYears && years !== null && years.length === 0 ? <p>Todavía no tienes reseñas con fecha. Registra una reseña con mes de inicio o de fin para armar tu tier list.</p> : null}
