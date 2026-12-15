@@ -36,7 +36,7 @@ public static class ForwardedHeadersExtensions
         };
 
         options.KnownProxies.Clear();
-        options.KnownNetworks.Clear();
+        options.KnownIPNetworks.Clear();
 
         foreach (var proxy in settings.KnownProxies)
         {

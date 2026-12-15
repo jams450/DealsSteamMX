@@ -112,6 +112,8 @@ sola IP pública** (`189.130.183.226`, comprobada en ambos):
 | .NET 9.0.15 | contenedor `aspnet:9.0` (bookworm) | **3.0.19** | 403 |
 | .NET 9.0.20 | contenedor `aspnet:9.0-azurelinux3.0` | **3.3.7** | **200** |
 | .NET 9.0.20 | contenedor `aspnet:9.0-alpine` (3.24) | 3.5.x | **200** |
+| .NET 10.0.16 | contenedor `aspnet:10.0-azurelinux3.0` (Azure Linux 3.0.20261207) | **3.3.7** | **200** |
+| .NET 10.0.16 | contenedor `aspnet:10.0` (Ubuntu 24.04.5, ya no bookworm) | **3.0.13** | **200** |
 
 Qué descarta cada control, porque la conclusión depende de tenerlos todos:
 
@@ -142,6 +144,20 @@ Consecuencias operativas, que es lo que se lleva la fase:
 3.0.19) a **`aspnet:9.0-azurelinux3.0`** (glibc, libssl 3.3.7), medido en 200. Se eligió sobre
 `-alpine` (también 200) para no cambiar de libc. La etapa de build no cambia: el publish es
 *framework-dependent*, así que la imagen de runtime es lo único que decide.
+
+**Medido otra vez al pasar a .NET 10 (2026-12):** la imagen por defecto `aspnet:10.0` ya **no es
+bookworm**: es Ubuntu 24.04.5 con OpenSSL 3.0.13, y **da 200** igual que `azurelinux3.0` (3.3.7). O
+sea que la correlación «3.0.x recibe challenge» que sostiene toda la tabla de arriba **ya no se cumple**
+con la regla actual del WAF: el veredicto cambió entre la medición original y esta. La etapa de runtime
+se queda en `aspnet:10.0-azurelinux3.0` (medido 200, misma libc, sin motivo para cambiarla), pero la
+razón ya no es «la otra da 403». Si alguien cambia la imagen base, se vuelve a medir: no se deduce de
+esta tabla.
+
+Sonda usada, con su control positivo: un `HttpClient` con el cuerpo de §10 y el User-Agent
+`DealsExt/1.0 (+https://amitzi.xyz)` publicado y ejecutado **dentro** de cada imagen de runtime.
+Ambas imágenes dieron **200 con datos reales** (`OCTOPATH TRAVELER™`) con agente y **403 con
+`challenge-platform`** sin agente; ese 403 es lo que confirma que la sonda sí está siendo evaluada por
+el WAF y que el 200 no es un falso positivo de la sonda.
 
 ## 3. Por qué IGDB no es la matriz
 
@@ -920,7 +936,7 @@ User-Agent**: sin agente, el endpoint de Epic responde 403 (ver §6 Fase 1).
 > Ojo con las sondas de Epic: el veredicto del WAF depende de la **libssl del cliente que las lanza**,
 > no del host donde se escriben (§2.1). Lanzadas desde el host Ubuntu dan 403 con o sin agente, y eso
 > **no** dice nada sobre la app: el cliente real es `HttpClient` dentro del contenedor. Si hay que
-> comprobar Epic, se comprueba **dentro de la imagen de runtime** (`aspnet:9.0-azurelinux3.0`).
+> comprobar Epic, se comprueba **dentro de la imagen de runtime** (`aspnet:10.0-azurelinux3.0`).
 
 ```bash
 UA='DealsExt/1.0 (+https://amitzi.xyz)'

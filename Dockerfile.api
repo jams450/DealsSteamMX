@@ -1,5 +1,5 @@
 # Stage 1: Build
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # Copy all project files first (for layer caching)
@@ -20,10 +20,12 @@ WORKDIR /src/Deals.API
 RUN dotnet publish -c Release -o /app/publish
 
 # Stage 2: Runtime
-# azurelinux3.0 y no bookworm: el WAF de store.epicgames.com responde 403 al ClientHello de
-# OpenSSL 3.0.x, que es el que trae bookworm (libssl3 3.0.19). Medido: azurelinux3.0 (3.3.7) -> 200.
-# No lo devuelvas a aspnet:9.0 sin volver a medir con docs/PLAN_MULTISTORE.md §2.1.
-FROM mcr.microsoft.com/dotnet/aspnet:9.0-azurelinux3.0 AS runtime
+# azurelinux3.0 y no la imagen por defecto: el WAF de store.epicgames.com clasificaba por ClientHello
+# TLS y daba 403 al OpenSSL 3.0.x de bookworm. Medido en .NET 9: azurelinux3.0 (3.3.7) -> 200.
+# Re-medido en .NET 10: aspnet:10.0 ya es Ubuntu 24.04 (OpenSSL 3.0.13) y TAMBIEN da 200, asi que
+# la correlacion ya no se cumple; esta imagen se queda por medicion, no por descarte de la otra.
+# Si cambias la imagen base, vuelve a medir con docs/PLAN_MULTISTORE.md §2.1.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-azurelinux3.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 

@@ -1,6 +1,6 @@
 # Deals Steam MX
 
-Deals Steam MX starts as a reusable full-stack foundation: .NET 9 backend API + Next.js 15 frontend BFF + PostgreSQL. It includes JWT auth, refresh sessions, CSRF protection, and an admin Users reference slice. Deal discovery and price-provider integrations are not implemented yet.
+Deals Steam MX starts as a reusable full-stack foundation: .NET 10 backend API + Next.js 15 frontend BFF + PostgreSQL. It includes JWT auth, refresh sessions, CSRF protection, and an admin Users reference slice. Deal discovery and price-provider integrations are not implemented yet.
 
 ## Prerequisites
 
@@ -15,7 +15,7 @@ Deals Steam MX starts as a reusable full-stack foundation: .NET 9 backend API + 
 DealExt/
   Deals.sln                        # solution
   .env.example                     # backend environment template
-  Deals.API/                       # ASP.NET Core web API (net9.0)
+  Deals.API/                       # ASP.NET Core web API (net10.0)
     Program.cs                     # composition root
     Extensions/                    # auth, db, cors, rate limiting setup
     Controllers/                   # Auth, Me, Users

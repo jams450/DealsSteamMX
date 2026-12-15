@@ -109,7 +109,7 @@ Recomendación: **opción A**. El cliente puede mostrar un estimado optimista co
 
 ## 6. Diseño
 
-### 6.1 Backend (`.NET 9`)
+### 6.1 Backend (`.NET 10`)
 
 - Nueva acción POST (p. ej. `POST /api/wishlist/package-preview`) en el área de `WishlistController`. Recibe `{ appIds: int[] }`.
 - Flujo: obtener usuario autenticado del contexto (misma política que el resto del controlador) → cargar su wishlist → intersectar AppIDs solicitados con los propios → releer `BestOfficialMinor` y `BestKeyshopMinor` actuales por juego → sumar por escenario según §6.4 → devolver contrato de §4.

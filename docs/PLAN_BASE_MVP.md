@@ -32,7 +32,7 @@ Los bundles externos (Humble, Fanatical, etc.) quedan fuera del comparador actua
 
 La base ya renombrada contiene:
 
-- `Deals.API`: API ASP.NET Core sobre .NET 9.
+- `Deals.API`: API ASP.NET Core sobre .NET 10.
 - `Deals.BusinessLogic`: servicios, repositorio genérico y `AppDbContext`.
 - `Deals.Models`: entidades y modelos comunes.
 - `Deals.Web`: frontend Next.js 15 App Router que funciona como BFF.
@@ -42,7 +42,7 @@ La base ya renombrada contiene:
 
 Hechos no negociables:
 
-- Mantener `net9.0`. No subir a .NET 10.
+- Mantener `net10.0` (LTS). .NET 9 salió de soporte el 2026-05-12; no bajar de versión.
 - `Deals.sln` contiene solamente los tres proyectos backend.
 - `Deals.Web` es un proyecto pnpm separado.
 - `SQL/schema.sql` es la fuente de verdad del esquema.

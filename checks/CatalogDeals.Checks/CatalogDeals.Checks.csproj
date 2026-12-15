@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -12,7 +12,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- The wishlist-scope checks run the real Repository and the real services over an in-memory database:
          no connection is opened, and "no provider call outside the requester's wishlist" stays observable. -->
-    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="9.0.3" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.16" />
     <ProjectReference Include="../../Deals.API/Deals.API.csproj" />
     <ProjectReference Include="../../Deals.BusinessLogic/Deals.BusinessLogic.csproj" />
   </ItemGroup>
