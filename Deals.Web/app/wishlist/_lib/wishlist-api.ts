@@ -77,6 +77,8 @@ export type WishlistQuery = {
   readonly subscription?: "yes" | "no";
   readonly categoryIds?: readonly number[];
   readonly uncategorized?: boolean;
+  readonly dealScoreMin?: number;
+  readonly sources?: readonly ("steam" | "official" | "keyshop")[];
   readonly sort?: "priority" | "name" | "bestPrice" | "bestDiscount" | "officialDiscount" | "keyshopDiscount" | "officialPrice" | "keyshopPrice";
   readonly direction?: "asc" | "desc";
 };
@@ -85,8 +87,8 @@ export function serializeWishlistQuery(query: WishlistQuery): URLSearchParams {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === "" || value === false) continue;
-    if (key === "categoryIds" && Array.isArray(value)) {
-      value.forEach((id) => params.append("categoryIds", String(id)));
+    if ((key === "categoryIds" || key === "sources") && Array.isArray(value)) {
+      value.forEach((entry) => params.append(key, String(entry)));
     } else {
       params.set(key, String(value));
     }

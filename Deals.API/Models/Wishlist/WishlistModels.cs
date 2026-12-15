@@ -65,6 +65,8 @@ public sealed class WishlistQueryRequest
     public string? Subscription { get; init; }
     public IReadOnlyList<long>? CategoryIds { get; init; }
     public bool Uncategorized { get; init; }
+    public decimal? DealScoreMin { get; init; }
+    public IReadOnlyList<string>? Sources { get; init; }
     public string? Sort { get; init; }
     public string? Direction { get; init; }
 }

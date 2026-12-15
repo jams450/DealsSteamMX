@@ -127,18 +127,16 @@ test("el reloj es uno solo, arranca en nulo tras montar y se limpia al desmontar
   assert.doesNotMatch(section(source, "function WishlistCard(", "function WishlistItems("), /useWishlistClock|setInterval|useState/);
 });
 
-test("el distintivo aparece junto al precio principal visible, no solo dentro del detalle plegado", async () => {
+test("el distintivo aparece junto al precio principal visible y las bandas viven en el modal de detalle", async () => {
   const source = await client();
   const card = section(source, "function WishlistCard(", "function WishlistItems(");
+  const modal = section(source, "function DetailModal(", "interface WishlistCardProps");
 
-  // El precio grande de «Mejor precio» es lo que el usuario ve sin desplegar nada: su fecha va ahí mismo.
   assert.match(card, /<ObservedAtBadge amountMinor=\{winner\.priceMinor\} observedAt=\{winner\.observedAt\} nowMs=\{clockMs\} \/>/);
-
-  const headline = card.indexOf("<ObservedAtBadge");
-  const details = card.indexOf("<details");
-  assert.ok(headline >= 0 && details > headline, "el distintivo del precio principal va antes del detalle plegado");
-  assert.match(card.slice(0, details), /Mejor precio/);
-  // Las dos bandas siguen teniendo su propio distintivo dentro del detalle: no se sustituye uno por otro.
-  assert.match(card.slice(details), /<BandPriceFact label="Mín\. oficial"/);
-  assert.match(card.slice(details), /<BandPriceFact label="Mín\. keys"/);
+  assert.match(card, /Mejor precio/);
+  assert.match(card, /onClick=\{\(event\) => onOpenDetail\(item, event.currentTarget\)\}/);
+  assert.doesNotMatch(card, /<details/);
+  assert.match(modal, /role="dialog" aria-modal="true"/);
+  assert.match(modal, /<BandPriceFact label="Mín\. oficial"/);
+  assert.match(modal, /<BandPriceFact label="Mín\. keys"/);
 });

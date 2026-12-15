@@ -11,11 +11,12 @@ export async function GET(request: Request) {
 
   const upstreamUrl = new URL("/api/wishlist", getApiBaseUrl());
   const params = new URL(request.url).searchParams;
-  for (const key of ["page", "pageSize", "search", "minPrice", "maxPrice", "owned", "subscription", "uncategorized", "sort", "direction"]) {
+  for (const key of ["page", "pageSize", "search", "minPrice", "maxPrice", "dealScoreMin", "owned", "subscription", "uncategorized", "sort", "direction"]) {
     const value = params.get(key);
     if (value !== null) upstreamUrl.searchParams.set(key, value);
   }
   for (const categoryId of params.getAll("categoryIds")) upstreamUrl.searchParams.append("categoryIds", categoryId);
+  for (const source of params.getAll("sources")) upstreamUrl.searchParams.append("sources", source);
   const { response, session: updatedSession } = await fetchApiWithAutoRefresh(session, upstreamUrl.toString(), {
     method: "GET",
     cache: "no-store"

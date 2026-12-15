@@ -75,6 +75,8 @@ public class WishlistController : ControllerBase
         if (user is null) return NotFound();
 
         var categoryIds = request.CategoryIds?.Distinct().ToList() ?? [];
+        var sources = request.Sources?.Distinct().ToList() ?? [];
+        var threshold = Math.Clamp(user.MinViableDiscountPercent, 0, 95);
         var rows =
             from row in _repository.Get<UserLibrary>()
             where row.UserId == userId && row.Store == SteamStore && row.State == WishedState
@@ -92,6 +94,19 @@ public class WishlistController : ControllerBase
             // These percentages use the same MXN Steam list-price baseline as the two table columns.
             // A free/unknown/non-MXN base cannot produce a meaningful discount, so it remains null.
             let basePrice = game != null && game.Currency == MxnCurrency && game.InitialPriceMinor > 0 ? game.InitialPriceMinor : null
+            let historyLow = _repository.Get<GameOffer>().Where(offer => game != null && offer.SteamGameId == game.SteamGameId && offer.HistoryLowCurrency == MxnCurrency).Min(offer => offer.HistoryLowAllMinor)
+            // Postgres round(numeric, 1) already rounds half away from zero; the 3-arg overload is not translatable by Npgsql.
+            let discount = basePrice == null || bestPrice == null ? (decimal?)null : Math.Round(100m * (basePrice.Value - bestPrice.Value) / basePrice.Value, 1)
+            let discountScale = discount == null ? (decimal?)null : threshold >= 90 ? (discount.Value >= threshold ? 1m : 0m) : (discount.Value - threshold) / (90m - threshold)
+            let discountFactor = discountScale == null ? (decimal?)null : discountScale.Value < 0m ? 0m : discountScale.Value > 1m ? 1m : discountScale.Value
+            // A free game (best 0) with a positive history low is at its lowest: factor 1, same as the frontend clamp.
+            let lowScale = historyLow == null || historyLow <= 0 || bestPrice == null ? 0m : bestPrice <= 0 ? 1m : (decimal)historyLow.Value / bestPrice.Value
+            let lowFactor = lowScale < 0m ? 0m : lowScale > 1m ? 1m : lowScale
+            let score = discountFactor == null ? (decimal?)null : Math.Round(7m * discountFactor.Value + 3m * lowFactor, 1)
+            // Same winner the card paints: legitimate offers win ties over keyshops, and Steam wins ties over
+            // other legitimate offers. The source filter uses the winner's band, not "has any offer".
+            let steamWins = steamOfficial != null && (offeredOfficial == null || steamOfficial <= offeredOfficial)
+            let winnerSource = official == null ? (keyshop == null ? null : "keyshop") : (keyshop == null || official <= keyshop ? (steamWins ? "steam" : "official") : "keyshop")
             let officialDiscount = basePrice == null || official == null ? (decimal?)null : 100m * (basePrice.Value - official.Value) / basePrice.Value
             let keyshopDiscount = basePrice == null || keyshop == null ? (decimal?)null : 100m * (basePrice.Value - keyshop.Value) / basePrice.Value
             let bestDiscount = new[]
@@ -100,7 +115,7 @@ public class WishlistController : ControllerBase
                 officialOffers.Max(offer => offer.DiscountPercent),
                 keyshopOffers.Max(offer => offer.DiscountPercent)
             }.Max()
-            select new { row, name, official, keyshop, bestPrice, bestDiscount, officialDiscount, keyshopDiscount };
+            select new { row, name, official, keyshop, bestPrice, bestDiscount, officialDiscount, keyshopDiscount, score, winnerSource };
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
@@ -112,6 +127,14 @@ public class WishlistController : ControllerBase
             rows = rows.Where(entry =>
                 (entry.official != null && (request.MinPrice == null || entry.official >= request.MinPrice) && (request.MaxPrice == null || entry.official <= request.MaxPrice)) ||
                 (entry.keyshop != null && (request.MinPrice == null || entry.keyshop >= request.MinPrice) && (request.MaxPrice == null || entry.keyshop <= request.MaxPrice)));
+        }
+        if (request.DealScoreMin is not null)
+        {
+            rows = rows.Where(entry => entry.score != null && entry.score >= request.DealScoreMin);
+        }
+        if (sources.Count > 0)
+        {
+            rows = rows.Where(entry => entry.winnerSource != null && sources.Contains(entry.winnerSource));
         }
         if (request.Owned is not null)
         {
@@ -162,6 +185,8 @@ public class WishlistController : ControllerBase
         if (request.Owned is not null && request.Owned is not ("yes" or "no")) throw new ArgumentException("owned must be yes or no", nameof(request.Owned));
         if (request.Subscription is not null && request.Subscription is not ("yes" or "no")) throw new ArgumentException("subscription must be yes or no", nameof(request.Subscription));
         if (request.CategoryIds is { Count: > 50 } || request.CategoryIds?.Any(id => id <= 0) == true) throw new ArgumentException("categoryIds must contain at most 50 positive values", nameof(request.CategoryIds));
+        if (request.DealScoreMin is < 0 or > 10) throw new ArgumentException("dealScoreMin must be between 0 and 10", nameof(request.DealScoreMin));
+        if (request.Sources is { Count: > 3 } || request.Sources?.Any(source => source is not ("steam" or "official" or "keyshop")) == true) throw new ArgumentException("sources must contain steam, official or keyshop", nameof(request.Sources));
         if (request.Sort is not null && request.Sort is not ("priority" or "name" or "bestPrice" or "bestDiscount" or "officialDiscount" or "keyshopDiscount" or "officialPrice" or "keyshopPrice")) throw new ArgumentException("sort is invalid", nameof(request.Sort));
         if (request.Direction is not null && request.Direction is not ("asc" or "desc")) throw new ArgumentException("direction must be asc or desc", nameof(request.Direction));
     }

@@ -35,6 +35,9 @@ import type {
   WishlistSyncResponse
 } from "./_lib/wishlist-contract";
 import { AcquireDialog } from "./_components/acquire-dialog";
+import { DEFAULT_FILTERS, filtersFromUrl, hasDefaultFilters, queryFilters, WISHLIST_SOURCES, type TriState, type WishlistFilters, type WishlistSource } from "./_lib/wishlist-filters";
+
+const SOURCE_LABELS: Readonly<Record<WishlistSource, string>> = { keyshop: "Keyshop", official: "Tienda oficial", steam: "Steam" };
 
 const dateFormatter = new Intl.DateTimeFormat("es-MX", { dateStyle: "medium" });
 const shortDateFormatter = new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "short" });
@@ -50,50 +53,8 @@ const WISHLIST_PAGE_SIZES = [10, 25, 50, 100];
 const PAGE_SIZE_STORAGE_KEY = "wishlist.pageSize.v1";
 const WISHLIST_SORTS = ["priority", "name", "bestPrice", "bestDiscount", "officialDiscount", "keyshopDiscount", "officialPrice", "keyshopPrice"] as const;
 type WishlistSort = (typeof WISHLIST_SORTS)[number];
-type TriState = "all" | "yes" | "no";
-type WishlistFilters = {
-  search: string;
-  minPrice: string;
-  maxPrice: string;
-  owned: TriState;
-  subscription: TriState;
-  categoryIds: number[];
-  uncategorized: boolean;
-};
-const DEFAULT_FILTERS: WishlistFilters = { search: "", minPrice: "", maxPrice: "", owned: "all", subscription: "all", categoryIds: [], uncategorized: false };
 
-function filtersFromUrl(params: Pick<URLSearchParams, "get" | "getAll">): WishlistFilters {
-  // Number(null) is 0. Treating a missing URL parameter as zero silently applied a 0–0 MXN range.
-  const number = (name: string) => {
-    const raw = params.get(name);
-    if (raw === null || raw === "") return "";
-    const value = Number(raw);
-    return Number.isSafeInteger(value) && value >= 0 ? String(value) : "";
-  };
-  return {
-    search: (params.get("search") ?? "").slice(0, 100), minPrice: number("minPrice"), maxPrice: number("maxPrice"),
-    owned: params.get("owned") === "yes" || params.get("owned") === "no" ? params.get("owned")! as TriState : "all",
-    subscription: params.get("subscription") === "yes" || params.get("subscription") === "no" ? params.get("subscription")! as TriState : "all",
-    categoryIds: [...new Set(params.getAll("categoryIds").map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, 50),
-    uncategorized: params.get("uncategorized") === "true"
-  };
-}
 
-function queryFilters(filters: WishlistFilters): Omit<WishlistQuery, "page" | "pageSize" | "sort" | "direction"> {
-  const minPrice = filters.minPrice === "" ? undefined : Number(filters.minPrice);
-  const maxPrice = filters.maxPrice === "" ? undefined : Number(filters.maxPrice);
-  return { search: filters.search.trim() || undefined, minPrice, maxPrice, owned: filters.owned === "all" ? undefined : filters.owned, subscription: filters.subscription === "all" ? undefined : filters.subscription, categoryIds: filters.categoryIds.length ? filters.categoryIds : undefined, uncategorized: filters.uncategorized || undefined };
-}
-
-function hasDefaultFilters(filters: WishlistFilters) {
-  return filters.search.trim() === "" &&
-    filters.minPrice === "" &&
-    filters.maxPrice === "" &&
-    filters.owned === "all" &&
-    filters.subscription === "all" &&
-    filters.categoryIds.length === 0 &&
-    !filters.uncategorized;
-}
 
 // El normalizador ya descarta fechas inválidas; el guard evita que Intl.format lance si algo se cuela.
 function formatDateTime(value: string | null) {
@@ -547,15 +508,15 @@ function RowRefreshButton({ item, refreshing, blocked, onRefresh }: RowRefreshBu
     <Button
       type="button"
       variant="secondary"
-      className="h-9 px-3 text-xs"
+      className="h-7 w-full min-w-0 whitespace-nowrap px-1 text-[10px]"
       loading={refreshing}
-      loadingText="Actualizando"
+      loadingText="..."
       disabled={blocked}
       aria-label={`Sincronizar los precios de ${item.name} (AppID ${item.appId})`}
       onClick={() => onRefresh(item)}
     >
-      <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      Sincronizar
+      <RefreshCw className="h-3 w-3 shrink-0" aria-hidden="true" />
+      Sync
     </Button>
   );
 }
@@ -992,6 +953,49 @@ function bestDiscountValue(item: WishlistItem): number | null {
   return discountPercent(item.basePriceMinor, item.baseCurrency, bestPriceMinor(item));
 }
 
+// Detalle en modal: saca del flujo de la tarjeta las métricas secundarias sin perderlas.
+function DetailModal({ item, clockMs, minViableDiscountPercent, onClose }: {
+  readonly item: WishlistItem;
+  readonly clockMs: number | null;
+  readonly minViableDiscountPercent: number;
+  readonly onClose: () => void;
+}) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeButtonRef.current?.focus();
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const refreshed = formatDateTime(item.refreshedAt);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="presentation"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div className="app-card max-h-[90vh] w-full max-w-3xl space-y-4 overflow-y-auto p-6 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="wishlist-detail-dialog-title">
+        <div className="flex items-start justify-between gap-3">
+          <h2 id="wishlist-detail-dialog-title" className="text-xl font-semibold text-primary">{item.name}</h2>
+          <Button ref={closeButtonRef} type="button" variant="ghost" className="h-7 px-2 text-xs" onClick={onClose}>Cerrar</Button>
+        </div>
+        <p className="text-xs text-muted">AppID {item.appId}{item.priority !== null ? ` · Prioridad ${item.priority}` : ""} · Actualizado {refreshed ?? "—"}</p>
+        <div className="grid grid-cols-2 gap-x-5 gap-y-4 text-sm">
+          <PriceFact label="Precio base Steam" amountMinor={item.basePriceMinor} currency={item.baseCurrency} className="text-secondary" />
+          <BandPriceFact label="Mín. oficial" amountMinor={item.bestOfficialMinor} currency={MXN} observedAt={item.bestOfficialObservedAt} nowMs={clockMs} />
+          <BandPriceFact label="Mín. keys" amountMinor={item.bestKeyshopMinor} currency={MXN} observedAt={item.bestKeyshopObservedAt} nowMs={clockMs} />
+          <MobileMetrics item={item} minViableDiscountPercent={minViableDiscountPercent} />
+        </div>
+        <div className="border-t border-default pt-2"><WishlistRowMeta item={item} /></div>
+      </div>
+    </div>
+  );
+}
+
 interface WishlistCardProps {
   readonly item: WishlistItem;
   readonly selected: boolean;
@@ -1004,6 +1008,7 @@ interface WishlistCardProps {
   readonly onRefresh: (item: WishlistItem) => void;
   readonly onEditCategories: (item: WishlistItem, trigger: HTMLButtonElement) => void;
   readonly onAcquire: (item: WishlistItem, trigger: HTMLButtonElement) => void;
+  readonly onOpenDetail: (item: WishlistItem, trigger: HTMLButtonElement) => void;
 }
 
 // Resumen siempre visible: la portada arriba y, debajo, el precio a la izquierda con sus propiedades a la
@@ -1018,9 +1023,9 @@ function WishlistCard({
   clockMs,
   onRefresh,
   onEditCategories,
-  onAcquire
+  onAcquire,
+  onOpenDetail
 }: WishlistCardProps) {
-  const refreshed = formatDateTime(item.refreshedAt);
   const winner = wishlistWinner(item);
   const bestDiscount = bestDiscountValue(item);
   const score = itemScore(item, winner?.priceMinor ?? null, minViableDiscountPercent);
@@ -1030,10 +1035,10 @@ function WishlistCard({
     : winner?.badge === "Keyshop" ? "tabler-badge-warning" : "tabler-badge-neutral";
 
   return (
-    <li className={cn("app-card min-w-0 space-y-4 p-4", selected && "border-[color:var(--color-accent)]")}>
+    <li className={cn("app-card min-w-0 space-y-2 p-3", selected && "border-[color:var(--color-accent)]")}>
       <WishlistThumb src={item.imageUrl} />
-      <div className="min-w-0 space-y-4">
-        <div className="flex items-start gap-3">
+      <div className="min-w-0 space-y-2">
+        <div className="flex items-start gap-2">
           <input
             type="checkbox"
             aria-label={`Seleccionar ${item.name}`}
@@ -1041,72 +1046,50 @@ function WishlistCard({
             onChange={(event) => onToggleSelect(item.appId, event.target.checked)}
             className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
           />
-          <div className="min-w-0 flex-1 space-y-3">
-            <h2 className="text-xl font-semibold leading-tight">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h2 className="text-sm font-semibold leading-tight">
               <Link href={`/games/${item.appId}`} className="block text-primary hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-border-focus)]">
                 {item.name}
               </Link>
             </h2>
             <CategoryBadges categories={item.categories} />
-            {item.ownedStores.length > 0 ? <p className="text-xs font-medium text-success">Ya adquirido en: {item.ownedStores.join(", ")}</p> : null}
+            {item.ownedStores.length > 0 ? <p className="text-[11px] font-medium text-success">Ya adquirido en: {item.ownedStores.join(", ")}</p> : null}
           </div>
         </div>
         <div className="space-y-1">
-          <div className="grid grid-cols-1 gap-y-2 sm:grid-cols-2 sm:gap-x-3">
-            <div className="min-w-0 space-y-1">
-              <p className="text-sm text-muted">Mejor precio</p>
-              <p className={cn("deal-price text-3xl font-bold", bestDiscount !== null && bestDiscount > 0 ? "text-success" : "text-primary")}>
-                {estimated && winner ? "≈ " : ""}{formatMinor(winner?.priceMinor ?? null, MXN) ?? "—"}
-              </p>
-              {winner && <div className="flex flex-wrap items-center gap-2">
-                <span className={cn("tabler-badge", sourceBadgeClass)}>{winner.badge}</span>
-                <ObservedAtBadge amountMinor={winner.priceMinor} observedAt={winner.observedAt} nowMs={clockMs} />
-                {winner.label && <span className="text-sm text-secondary">{winner.label}</span>}
-                {estimated && <span className="text-xs text-muted">Estimación FX</span>}
-              </div>}
-            </div>
-            <div className="grid min-w-0 grid-cols-2 gap-0">
-              <MetricFact label="% dto. vs. base Steam"><DiscountValue value={bestDiscount} /></MetricFact>
-              <MetricFact label="Deal Score / 10">
-                <p className="deal-price text-2xl font-semibold text-primary">{score === null ? "—" : score.toFixed(1)}</p>
-              </MetricFact>
-              <div className="col-span-2">
-                <PriceFact label="Mínimo histórico de proveedores" amountMinor={item.historyLowMinor} currency={item.historyLowCurrency} />
-              </div>
-            </div>
+          <p className="text-[11px] text-muted">Mejor precio</p>
+          <p className={cn("deal-price text-lg font-bold leading-tight", bestDiscount !== null && bestDiscount > 0 ? "text-success" : "text-primary")}>
+            {estimated && winner ? "≈ " : ""}{formatMinor(winner?.priceMinor ?? null, MXN) ?? "—"}
+          </p>
+          {winner && <div className="flex flex-wrap items-center gap-1.5">
+            <span className={cn("tabler-badge", sourceBadgeClass)}>{winner.badge}</span>
+            <ObservedAtBadge amountMinor={winner.priceMinor} observedAt={winner.observedAt} nowMs={clockMs} />
+            {winner.label && <span className="truncate text-[11px] text-secondary">{winner.label}</span>}
+            {estimated && <span className="text-[11px] text-muted">FX</span>}
+          </div>}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span className="text-muted">% dto. <DiscountValue value={bestDiscount} /></span>
+            <span className="text-muted">Deal <ScoreValue score={score} /></span>
+            <Link
+              href={`/games/${item.appId}`}
+              className="font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-border-focus)]"
+            >
+              Ver precios
+            </Link>
           </div>
-          <Link
-            href={`/games/${item.appId}`}
-            className="mt-3 inline-flex text-sm font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-border-focus)]"
-          >
-            Ver precios
-          </Link>
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-default pt-2">
-          <Button type="button" variant="secondary" className="h-8 px-3 text-xs" onClick={(event) => onEditCategories(item, event.currentTarget)}>
-            Editar categorías
+        <div className="grid w-full grid-cols-4 items-center gap-1 border-t border-default pt-1.5">
+          <Button type="button" variant="secondary" className="h-7 w-full min-w-0 whitespace-nowrap px-1 text-[10px]" onClick={(event) => onEditCategories(item, event.currentTarget)}>
+            Categorías
           </Button>
-          <Button type="button" variant="primary" className="h-8 px-3 text-xs" onClick={(event) => onAcquire(item, event.currentTarget)}>
-            Pasar a biblioteca
+          <Button type="button" variant="primary" className="h-7 w-full min-w-0 whitespace-nowrap px-1 text-[10px]" onClick={(event) => onAcquire(item, event.currentTarget)}>
+            Biblioteca
+          </Button>
+          <Button type="button" variant="ghost" className="h-7 w-full min-w-0 whitespace-nowrap px-1 text-[10px]" onClick={(event) => onOpenDetail(item, event.currentTarget)}>
+            Detalle
           </Button>
           <RowRefreshButton item={item} refreshing={refreshingAppId === item.appId} blocked={refreshingAppId !== null && refreshingAppId !== item.appId} onRefresh={onRefresh} />
         </div>
-        <details className="w-full border-t border-default">
-          <summary className="w-full cursor-pointer py-3 text-sm font-semibold text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-border-focus)]">
-            Más detalle
-          </summary>
-          <div className="space-y-3 rounded-[var(--radius-sm)] border border-default bg-[var(--color-surface-2)] p-3">
-            <p className="text-sm text-muted">AppID {item.appId}{item.priority !== null ? ` · Prioridad ${item.priority}` : ""}</p>
-            <span className="block text-xs text-muted">Actualizado {refreshed ?? "—"}</span>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-              <PriceFact label="Precio base Steam" amountMinor={item.basePriceMinor} currency={item.baseCurrency} className="text-secondary" />
-              <BandPriceFact label="Mín. oficial" amountMinor={item.bestOfficialMinor} currency={MXN} observedAt={item.bestOfficialObservedAt} nowMs={clockMs} />
-              <BandPriceFact label="Mín. keys" amountMinor={item.bestKeyshopMinor} currency={MXN} observedAt={item.bestKeyshopObservedAt} nowMs={clockMs} />
-              <MobileMetrics item={item} minViableDiscountPercent={minViableDiscountPercent} />
-            </div>
-            <div className="pb-1"><WishlistRowMeta item={item} /></div>
-          </div>
-        </details>
         {rowErrors[item.appId] ? <p role="alert" className="text-xs text-danger">{rowErrors[item.appId]}</p> : null}
       </div>
     </li>
@@ -1195,6 +1178,8 @@ function WishlistItems({
   // disparador. Si el alta quitó el juego de la wishlist, el disparador ya no está en el DOM, así que el
   // foco vuelve a la sección de juegos en vez de perderse en el <body>.
   const [acquireItem, setAcquireItem] = useState<WishlistItem | null>(null);
+  const [detailItem, setDetailItem] = useState<WishlistItem | null>(null);
+  const detailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const acquireTriggerRef = useRef<HTMLButtonElement | null>(null);
   const itemsSectionRef = useRef<HTMLElement | null>(null);
   const closeAcquireDialog = useCallback(() => {
@@ -1366,19 +1351,68 @@ function WishlistItems({
           <span className="text-xs text-muted">{filtersOpen ? "Ocultar" : "Mostrar"}</span>
         </button>
         {filtersOpen ? (
-          <form id="wishlist-filters" className="grid gap-3 border-t border-default p-3 sm:p-4 md:grid-cols-2" onSubmit={(event) => { event.preventDefault(); onApplyFilters(); }} aria-label="Filtros de wishlist">
-            <div className="grid gap-2 sm:grid-cols-3">
-              <input type="search" value={draftFilters.search} onChange={(event) => onSearchChange(event.target.value)} placeholder="Buscar por nombre o AppID" className="input-semantic h-9 text-xs sm:col-span-3" />
-              <input type="number" min="0" inputMode="numeric" value={draftFilters.minPrice} onChange={(event) => onDraftFiltersChange({ ...draftFilters, minPrice: event.target.value })} placeholder="Precio mínimo MXN" className="input-semantic h-9 text-xs" />
-              <input type="number" min="0" inputMode="numeric" value={draftFilters.maxPrice} onChange={(event) => onDraftFiltersChange({ ...draftFilters, maxPrice: event.target.value })} placeholder="Precio máximo MXN" className="input-semantic h-9 text-xs" />
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <select value={draftFilters.owned} onChange={(event) => onDraftFiltersChange({ ...draftFilters, owned: event.target.value as TriState })} className="input-semantic h-9 text-xs"><option value="all">Compra: todas</option><option value="yes">Compra: sí</option><option value="no">Compra: no</option></select>
-              <select value={draftFilters.subscription} onChange={(event) => onDraftFiltersChange({ ...draftFilters, subscription: event.target.value as TriState })} className="input-semantic h-9 text-xs"><option value="all">Suscripción: todas</option><option value="yes">Suscripción: sí</option><option value="no">Suscripción: no</option></select>
-              <select multiple value={draftFilters.categoryIds.map(String)} onChange={(event) => onDraftFiltersChange({ ...draftFilters, categoryIds: [...event.target.selectedOptions].map((option) => Number(option.value)) })} className="input-semantic min-h-20 text-xs" aria-label="Categorías"><option value="" disabled>Categorías (OR)</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name} ({category.itemCount})</option>)}</select>
-              <label className="flex items-center gap-2 text-xs text-secondary"><input type="checkbox" checked={draftFilters.uncategorized} onChange={(event) => onDraftFiltersChange({ ...draftFilters, uncategorized: event.target.checked })} />Sin categoría</label>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2 md:col-span-2"><Button type="button" variant="secondary" onClick={onClearFilters}>Limpiar filtros</Button><Button type="submit">Aplicar filtros</Button></div>
+          <form id="wishlist-filters" className="grid gap-3 border-t border-default p-3 sm:p-4 md:grid-cols-4" onSubmit={(event) => { event.preventDefault(); onApplyFilters(); }} aria-label="Filtros de wishlist">
+            <label className="flex flex-col gap-1 text-xs font-medium text-secondary md:col-span-2">
+              <span>Buscar por nombre o AppID</span>
+              <input type="search" value={draftFilters.search} onChange={(event) => onSearchChange(event.target.value)} placeholder="Ej. Hades o 1145360" className="input-semantic h-9 w-full pl-3 pr-2 text-xs" />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-secondary">
+              <span>Compra</span>
+              <select value={draftFilters.owned} onChange={(event) => onDraftFiltersChange({ ...draftFilters, owned: event.target.value as TriState })} className="input-semantic h-9 w-full pl-3 pr-2 text-xs">
+                <option value="all">Todas</option><option value="yes">Sí</option><option value="no">No</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-secondary">
+              <span>Suscripción</span>
+              <select value={draftFilters.subscription} onChange={(event) => onDraftFiltersChange({ ...draftFilters, subscription: event.target.value as TriState })} className="input-semantic h-9 w-full pl-3 pr-2 text-xs">
+                <option value="all">Todas</option><option value="yes">Sí</option><option value="no">No</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-secondary">
+              <span>Precio mínimo (MXN)</span>
+              <input type="number" min="0" inputMode="numeric" value={draftFilters.minPrice} onChange={(event) => onDraftFiltersChange({ ...draftFilters, minPrice: event.target.value })} placeholder="0" className="input-semantic h-9 w-full pl-3 pr-2 text-xs" />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-secondary">
+              <span>Precio máximo (MXN)</span>
+              <input type="number" min="0" inputMode="numeric" value={draftFilters.maxPrice} onChange={(event) => onDraftFiltersChange({ ...draftFilters, maxPrice: event.target.value })} placeholder="Sin límite" className="input-semantic h-9 w-full pl-3 pr-2 text-xs" />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-secondary">
+              <span>Deal Score mínimo (0-10)</span>
+              <input type="number" min="0" max="10" step="0.1" inputMode="decimal" value={draftFilters.dealScoreMin} onChange={(event) => onDraftFiltersChange({ ...draftFilters, dealScoreMin: event.target.value })} placeholder="Ej. 6.5" className="input-semantic h-9 w-full pl-3 pr-2 text-xs" />
+            </label>
+            <label className="flex items-end gap-2 pb-2 text-xs font-medium text-secondary">
+              <input type="checkbox" checked={draftFilters.uncategorized} onChange={(event) => onDraftFiltersChange({ ...draftFilters, uncategorized: event.target.checked })} />
+              <span>Sin categoría</span>
+            </label>
+            <fieldset className="flex flex-col gap-1 md:col-span-2">
+              <legend className="mb-1 text-xs font-medium text-secondary">Categorías (selección múltiple, OR)</legend>
+              <select multiple value={draftFilters.categoryIds.map(String)} size={Math.min(5, Math.max(3, categories.length))} onChange={(event) => onDraftFiltersChange({ ...draftFilters, categoryIds: [...event.target.selectedOptions].map((option) => Number(option.value)) })} className="input-semantic min-h-28 w-full p-2 text-xs" aria-label="Categorías">
+                {categories.map((category) => <option key={category.id} value={category.id}>{category.name} ({category.itemCount})</option>)}
+              </select>
+              <p className="text-[11px] text-muted">Ctrl/Cmd para elegir varias; sin selección se incluyen todas.</p>
+            </fieldset>
+            <fieldset className="flex flex-col gap-1 md:col-span-2">
+              <legend className="mb-1 text-xs font-medium text-secondary">Fuente del mejor precio (multiselección)</legend>
+              <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 rounded-[var(--radius-sm)] border border-default bg-[var(--color-surface-2)] px-3 py-2">
+                {WISHLIST_SOURCES.map((source) => (
+                  <label key={source} className="flex items-center gap-1.5 text-xs text-secondary">
+                    <input
+                      type="checkbox"
+                      checked={draftFilters.sources.includes(source)}
+                      onChange={(event) => onDraftFiltersChange({
+                        ...draftFilters,
+                        sources: event.target.checked
+                          ? [...draftFilters.sources, source]
+                          : draftFilters.sources.filter((current) => current !== source)
+                      })}
+                    />
+                    {SOURCE_LABELS[source]}
+                  </label>
+                ))}
+              </div>
+              <p className="text-[11px] text-muted">Sin marcar: todas las fuentes. Con varias marcadas: cualquiera de ellas.</p>
+            </fieldset>
+            <div className="flex flex-wrap justify-end gap-2 md:col-span-full"><Button type="button" variant="secondary" onClick={onClearFilters}>Limpiar filtros</Button><Button type="submit">Aplicar filtros</Button></div>
           </form>
         ) : null}
       </div>
@@ -1459,6 +1493,10 @@ function WishlistItems({
                   acquireTriggerRef.current = trigger;
                   setAcquireItem(cardItem);
                 }}
+                onOpenDetail={(cardItem, trigger) => {
+                  detailTriggerRef.current = trigger;
+                  setDetailItem(cardItem);
+                }}
               />
             ))}
           </ul>
@@ -1474,6 +1512,14 @@ function WishlistItems({
           item={acquireItem}
           onClose={closeAcquireDialog}
           onAcquired={(result) => onAcquired(acquireItem, result)}
+        />
+      ) : null}
+      {detailItem ? (
+        <DetailModal
+          item={detailItem}
+          clockMs={clockMs}
+          minViableDiscountPercent={minViableDiscountPercent}
+          onClose={() => { setDetailItem(null); detailTriggerRef.current?.focus(); }}
         />
       ) : null}
       {selectedAppIds.size > 0 ? (
