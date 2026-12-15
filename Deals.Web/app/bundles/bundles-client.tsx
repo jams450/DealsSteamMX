@@ -132,7 +132,7 @@ function TierRow({ tier, index }: { readonly tier: BundleCatalogTier; readonly i
     .filter((note, index, all): note is string => note !== null && all.indexOf(note) === index);
 
   return (
-    <li className="space-y-2 rounded-[var(--radius-md)] border border-default p-3">
+    <li className="flex h-full min-w-0 flex-col gap-2 rounded-[var(--radius-md)] border border-default bg-[var(--color-surface-2)] p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-sm font-semibold text-primary">Tier {index + 1}</span>
@@ -311,7 +311,7 @@ function BundleCard({ item, now }: { readonly item: BundleCatalogItem; readonly 
       {item.tiers.length > 0 ? (
         <div className="space-y-2 border-t border-default pt-3">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted">Tiers y precios</p>
-          <ul className="space-y-2">
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {item.tiers.map((tier, index) => (
               <TierRow key={index} tier={tier} index={index} />
             ))}
@@ -542,7 +542,7 @@ export function BundlesClient() {
 
       {items.length > 0 ? (
         <BundlePurchaseProvider value={launchPurchase}>
-          <div className="grid gap-3 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4">
             {items.map((item) => (
               <BundleCard key={`${item.source}:${item.bundleKey}`} item={item} now={now} />
             ))}
